@@ -15,6 +15,7 @@ import torch
 from datasets import Dataset, interleave_datasets, is_caching_enabled, load_dataset
 from transformers import PreTrainedTokenizerBase
 
+from ctx_to_lora.data.chunking import chunk_counts, split_context
 from ctx_to_lora.data.definitions import (
     CTX_AFFIXES,
     DS_KWARGS,
@@ -272,6 +273,7 @@ def get_tokenized_dataset(
     truncate_if_too_long_inp: bool = False,
     truncate_if_too_long_ctx: bool = False,
     flip_ctx_inp: bool = False,
+    strict_ctx_chunk_len: bool = False,
 ) -> dict[str, Any]:
     if max_qas_len > 0:
         assert max_qas_len <= base_model_max_len, (
@@ -300,8 +302,15 @@ def get_tokenized_dataset(
         max_new_tokens=max_new_tokens,
         set_format=set_format,
     )
+    if strict_ctx_chunk_len:
+        tokenize_kwargs["strict_ctx_chunk_len"] = True
 
     all_kwargs = {**load_and_process_kwargs, **tokenize_kwargs}
+    if strict_ctx_chunk_len and ds_name.endswith(".parquet"):
+        all_kwargs["source_files"] = [
+            (file, os.stat(file).st_mtime_ns, os.stat(file).st_size)
+            for file in sorted(glob(f"{RAW_DATA_DIR}/{ds_name}"))
+        ]
     kwargs_str = json.dumps(all_kwargs)
     kwargs_str += tokenizer.name_or_path + ctx_tokenizer.name_or_path
     logger.debug(f"Tokenizing dataset with kwargs: {kwargs_str}")
@@ -396,6 +405,7 @@ def construct_and_tokenize_ctx_qa(
     num_proc=None,
     truncate_if_too_long_inp=False,
     truncate_if_too_long_ctx=False,
+    strict_ctx_chunk_len=False,
 ):
     is_train = "train" in split
     # for sft + chat_model, we need to convert the dataset to chat format
@@ -470,6 +480,7 @@ def construct_and_tokenize_ctx_qa(
             "max_num_split": max_ctx_chunk_num,
             "model_name_or_path": tokenizer.name_or_path,
             "is_train": is_train,
+            "strict_ctx_chunk_len": strict_ctx_chunk_len,
         }
         logging.info(f"Chunking context with {split_ctx_kwargs=}")
         tokenized_ds = tokenized_ds.map(
@@ -683,6 +694,7 @@ def split_too_long_ctx(
     min_chunk_len: int,
     max_num_split: int | None,
     is_train: bool,
+    strict_ctx_chunk_len: bool = False,
 ) -> dict[str, Any]:
     """
     Split context into smaller chunks if it exceeds the maximum length.
@@ -698,6 +710,23 @@ def split_too_long_ctx(
 
     chunk_len = max_chunk_len
     ctx_ids = sample["ctx_ids"]
+    if strict_ctx_chunk_len:
+        if not max_num_split or max_num_split < 1 or chunk_len < 1:
+            raise ValueError("Strict chunking requires positive context length and chunk count limits")
+        prefix = CTX_AFFIXES[model_name_or_path]["prefix"]
+        suffix = CTX_AFFIXES[model_name_or_path]["suffix"]
+        feasible = chunk_counts(len(ctx_ids), chunk_len, max_num_split, len(prefix), len(suffix))
+        if not feasible:
+            raise ValueError(f"Context of {len(ctx_ids)} tokens exceeds the formatted chunk budget")
+        n_chunks = feasible[0]
+        if is_train and num_chunk_probs:
+            if min_chunk_len > 0:
+                min_split_cap = ceil(len(ctx_ids) / min_chunk_len)
+                feasible = [n for n in feasible if n <= max(min_split_cap, n_chunks)]
+            weights = [num_chunk_probs.get(n, 0) for n in feasible]
+            if sum(weights):
+                n_chunks = choices(feasible, weights=weights, k=1)[0]
+        return {"ctx_ids": split_context(ctx_ids, n_chunks, prefix, suffix), "n_ctx_chunks": n_chunks}
     # Early exits
     if chunk_len <= 0 and max_num_split is None:
         return {"ctx_ids": [ctx_ids], "n_ctx_chunks": 1}

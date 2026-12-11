@@ -3,11 +3,13 @@ import logging
 import os
 from copy import deepcopy
 from functools import partial
+from pathlib import Path
 
 import numpy as np
 import torch
 import wandb
 from datasets import disable_caching
+from dotenv import load_dotenv
 from peft import PeftModel
 from transformers import (
     AutoConfig,
@@ -87,6 +89,14 @@ def main():
         aggregator_args,
         ctx_encoder_args,
     ) = parser.parse()
+
+    if training_args.push_to_hub and not training_args.hub_model_id:
+        username = os.environ.get("HF_USERNAME")
+        model_repo = os.environ.get("HF_MODEL_REPO")
+        if username and model_repo:
+            training_args.hub_model_id = f"{username}/{model_repo}"
+        elif training_args.hub_checkpoint_subdir:
+            raise ValueError("Set HF_USERNAME and HF_MODEL_REPO to publish this training stage")
 
     # there shouldn't be overlap between args
     validate_args(
@@ -220,7 +230,7 @@ def main():
             )
 
             model = ModulatedPretrainedModel.from_state_dict(
-                torch.load(ctx_args.from_pretrained_checkpoint, weights_only=False),
+                torch.load(ctx_args.from_pretrained_checkpoint, map_location="cpu", weights_only=False),
                 train=True,
                 use_flash_attn=model_args.use_flash_attn,
             )
@@ -285,6 +295,7 @@ def main():
         min_ctx_chunk_len=ctx_args.min_ctx_chunk_len,
         num_chunk_probs=ctx_args.num_chunk_probs,
         max_ctx_chunk_num=ctx_args.max_ctx_chunk_num,
+        strict_ctx_chunk_len=ctx_args.strict_ctx_chunk_len,
         use_kl_loss=ctx_args.use_kl_loss,
     )
     splits = ["train"]
@@ -370,7 +381,9 @@ def main():
         base_model = model.base_model
 
     logger.info("Compiling base_model")
-    base_model.compile(fullgraph=True, mode="max-autotune")
+    # Transformers 4.51 branches on packed position IDs inside FlashAttention.
+    # Permit a graph break there for the Vietnamese strict-packing configs.
+    base_model.compile(fullgraph=not ctx_args.strict_ctx_chunk_len, mode="max-autotune")
 
     if LOCAL_RANK == 0:
         wandb.init(
@@ -402,6 +415,7 @@ def main():
 
 
 if __name__ == "__main__":
+    load_dotenv(Path(__file__).resolve().with_name(".env"), interpolate=False)
     os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "true"
     os.environ["TOKENIZERS_PARALLELISM"] = "true"
     os.environ["WANDB_DIR"] = ".wandb/"

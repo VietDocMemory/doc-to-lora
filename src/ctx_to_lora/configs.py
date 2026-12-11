@@ -129,6 +129,10 @@ class ExperimentSetup(str, Enum):
 
 @dataclass
 class TrainingArguments(TrainingArguments):
+    hub_checkpoint_subdir: str | None = field(
+        default=None,
+        metadata={"help": "Optional Hub directory for complete, step-numbered checkpoints."},
+    )
     output_dir: str = field(
         default="",
         metadata={"help": "Placeholder. Will be overwritten by train.py"},
@@ -383,6 +387,10 @@ class CtxTrainingArguments:
     max_ctx_chunk_num: int | None = field(
         default=None,
         metadata={"help": "Max number of context chunks per sample."},
+    )
+    strict_ctx_chunk_len: bool = field(
+        default=False,
+        metadata={"help": "Enforce chunk limits including chat template tokens."},
     )
     max_packed_inp_len: int | None = field(
         default=2**14,

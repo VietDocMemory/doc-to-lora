@@ -1,10 +1,12 @@
 import logging
+from pathlib import Path
 
 import torch
+from huggingface_hub import HfApi
 from torch import nn
 from transformers import Trainer
 from transformers.trainer_pt_utils import get_parameter_names
-from transformers.trainer_utils import IntervalStrategy
+from transformers.trainer_utils import HubStrategy, IntervalStrategy
 
 from ctx_to_lora.modeling.hypernet import ModulatedPretrainedModel
 
@@ -87,6 +89,20 @@ def per_ctx_loss_kl(inputs, labels, loss):
 
 
 class ModulatedModelTrainer(Trainer):
+    def _push_from_checkpoint(self, checkpoint_folder):
+        subdir = getattr(self.args, "hub_checkpoint_subdir", None)
+        if not subdir or self.args.hub_strategy != HubStrategy.ALL_CHECKPOINTS:
+            return super()._push_from_checkpoint(checkpoint_folder)
+        if self.is_world_process_zero():
+            checkpoint = Path(checkpoint_folder)
+            api = HfApi(token=self.args.hub_token)
+            api.upload_folder(
+                repo_id=self.hub_model_id,
+                folder_path=checkpoint,
+                path_in_repo=f"{subdir}/{checkpoint.name}",
+                commit_message=f"{subdir}: {checkpoint.name}",
+            )
+
     # modified from the base Trainer to support per-context average loss
     def get_batch_samples(self, epoch_iterator, num_batches, device):
         # only used with `use_per_ctx_average_loss=True`
@@ -452,7 +468,12 @@ def train_model(
     # is done when load_best_model_at_end=True
     train_result = trainer.train(resume_from_checkpoint=checkpoint)
     trainer.log_metrics("train", train_result.metrics)
-    trainer.save_model()
+    # The last step checkpoint has already been published under its stage.
+    staged_checkpoints = (
+        getattr(training_args, "hub_checkpoint_subdir", None)
+        and training_args.hub_strategy == HubStrategy.ALL_CHECKPOINTS
+    )
+    trainer.save_model(_internal_call=bool(staged_checkpoints))
 
     # TODO: add benchmark eval?
     # clear_gpu()
