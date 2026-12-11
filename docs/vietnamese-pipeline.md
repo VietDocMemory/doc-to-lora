@@ -46,6 +46,9 @@ Trên Windows dùng `.\.venv-translate\Scripts\python.exe`. Cùng lệnh và cù
 Trên máy Ubuntu CUDA 12.4 có repo và `.env`, đặt `HF_DATASET_REPO=VietDoc` nếu dùng `namviet157/VietDoc`. Script tải được dữ liệu từ repo public hoặc private mà tài khoản có quyền đọc:
 
 ```bash
+# Chỉ kiểm tra 20 bước, không mở phiên train chính:
+bash scripts/run_vastai.sh --stage pilot --smoke-only
+
 bash scripts/run_vastai.sh --stage pilot
 # Sau khi pilot kết thúc:
 bash scripts/run_vastai.sh --stage full

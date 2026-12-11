@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage() { echo "Usage: bash scripts/run_vastai.sh --stage pilot|full"; }
+usage() { echo "Usage: bash scripts/run_vastai.sh --stage pilot|full [--smoke-only]"; }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
-if [[ $# != 2 || $1 != --stage ]]; then usage >&2; exit 2; fi
+if [[ $# -lt 2 || $# -gt 3 || $1 != --stage ]]; then usage >&2; exit 2; fi
 stage=$2
+smoke_only=false
+if [[ $# == 3 ]]; then
+    if [[ $3 != --smoke-only ]]; then usage >&2; exit 2; fi
+    smoke_only=true
+fi
 case "$stage" in
     pilot) config=configs/qwen_4b_d2l_vi_viquad_pilot.yaml; subset=viquad_only ;;
     full) config=configs/qwen_4b_d2l_vi.yaml; subset=full ;;
@@ -19,7 +24,7 @@ command -v flock >/dev/null
 exec 9>"$lock"
 flock -n 9 || { echo "Another $stage launcher is running" >&2; exit 1; }
 
-if ! command -v tmux >/dev/null; then
+if ! $smoke_only && ! command -v tmux >/dev/null; then
     if (( EUID == 0 )); then
         apt-get update
         apt-get install -y tmux
@@ -53,6 +58,8 @@ if ! command -v uv >/dev/null; then
 fi
 uv sync --locked --inexact --python 3.10
 python="$root/.venv/bin/python"
+# Match install.sh: the upstream lockfile omits Transformers' tokenizer wheel.
+uv pip install --python "$python" tokenizers==0.21.0
 if ! "$python" -c 'import torch; assert torch.version.cuda == "12.4", torch.version.cuda'; then
     uv pip install --python "$python" --reinstall --no-deps --torch-backend=cu124 \
         torch==2.6.0 torchvision==0.21.0 torchaudio==2.6.0
@@ -65,25 +72,32 @@ fi
 
 # Parse .env as data and pass secrets through the environment, never CLI arguments.
 set +x
-dotenv_exports=$("$python" - <<'PY'
+dotenv_exports=$(D2L_SMOKE_ONLY="$smoke_only" "$python" - <<'PY'
 from dotenv import dotenv_values
 import os
 import shlex
 
 values = dotenv_values(".env", interpolate=False) if os.path.isfile(".env") else {}
+required = {"HF_USERNAME", "HF_DATASET_REPO"}
+if os.environ["D2L_SMOKE_ONLY"] != "true":
+    required.update(("HF_TOKEN", "HF_MODEL_REPO", "WANDB_API_KEY"))
 for key in ("HF_TOKEN", "HF_USERNAME", "HF_DATASET_REPO", "HF_MODEL_REPO",
             "WANDB_API_KEY", "WANDB_PROJECT"):
     value = os.environ.get(key, values.get(key))
     if not value and key == "WANDB_PROJECT":
         value = "d2l-vietnamese"
     if not value:
-        raise SystemExit(f"Set {key} in .env or the environment")
+        if key in required:
+            raise SystemExit(f"Set {key} in .env or the environment")
+        continue
     print(f"export {key}={shlex.quote(value)}")
 PY
 )
 eval "$dotenv_exports"
 unset dotenv_exports
-"$python" scripts/check_local_credentials.py --no-ssh
+if ! $smoke_only; then
+    "$python" scripts/check_local_credentials.py --no-ssh
+fi
 
 checkpoint=qwen_4b_d2l/checkpoint-20000/pytorch_model.bin
 hf="$root/.venv/bin/hf"
@@ -144,6 +158,11 @@ PY
 kill "$monitor" 2>/dev/null || true
 wait "$monitor" 2>/dev/null || true
 trap - EXIT
+if $smoke_only; then
+    echo "Smoke test passed. Log: $logs/$run_id-smoke.log"
+    echo "VRAM log: $logs/$run_id-smoke-vram.csv"
+    exit 0
+fi
 
 # tmux receives the current environment when a dedicated server is started.
 # Keep all secrets out of its command line and out of the training config.
