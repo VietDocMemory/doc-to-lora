@@ -6,7 +6,7 @@ From the repo root in the project's CUDA/FlashAttention environment:
 
 import argparse
 from collections import Counter
-from hashlib import file_digest
+from hashlib import sha256
 import json
 from pathlib import Path
 from statistics import mean
@@ -48,12 +48,24 @@ SYSTEM = {
 }
 
 
-def read_inputs(root, names=DEFAULT_INPUTS):
+def check_input_digest(path, expected=None):
+    digest = sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    if expected is not None and actual != expected:
+        raise ValueError(f"{path}: SHA-256 mismatch; use the benchmark release's original test input")
+    return actual
+
+
+def read_inputs(root, names=DEFAULT_INPUTS, expected_digests=None):
     inputs = {}
     for name in names:
         folder, expected = INPUTS[name]
         lang = "en" if name.startswith("endoc_") else "vi"
         path = root / folder / "test.jsonl"
+        digest = check_input_digest(path, expected_digests[name] if expected_digests is not None else None)
         with path.open(encoding="utf-8") as stream:
             rows = [json.loads(line) for line in stream]
         ids = {row["sample_id"] for row in rows}
@@ -70,8 +82,7 @@ def read_inputs(root, names=DEFAULT_INPUTS):
         labels = Counter("Unanswerable" if row["is_impossible"] else "Answerable" for row in rows)
         print(f"{name}: {len(rows)} QA; {dict(labels)}; prior traps: "
               f"{sum(row.get('has_prior_trap', False) for row in rows)}", flush=True)
-        with path.open("rb") as stream:
-            inputs[name] = (rows, file_digest(stream, "sha256").hexdigest())
+        inputs[name] = (rows, digest)
     return inputs
 
 
@@ -315,6 +326,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=ROOT / "data/tiered_benchmarks/master_jsonl")
     parser.add_argument("--output", type=Path, default=ROOT / "eval_results/tiered_eval")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "data/tiered_benchmarks/eval_inputs.json")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-inputs", action="store_true")
     mode.add_argument("--dry-run", action="store_true", help="CPU-only dummy scoring and reports")
@@ -325,7 +337,8 @@ def main():
     args = parser.parse_args()
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
-    inputs = read_inputs(args.input, args.datasets)
+    expected_digests = json.loads(args.manifest.read_text(encoding="utf-8"))
+    inputs = read_inputs(args.input, args.datasets, expected_digests)
     if args.check_inputs:
         return
     if args.dry_run:

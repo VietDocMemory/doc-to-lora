@@ -14,6 +14,40 @@ def test_balanced_test_never_exceeds_a_source_cap_when_backfilling():
     assert Counter(r["source"] for r in selected) == {"major": 3, "reserve": 2}
 
 
+def test_long_partial_passages_share_a_fingerprint_even_at_different_offsets():
+    from scripts.tiered_sources import passage_fingerprints
+
+    common = " ".join(f"từ{i}" for i in range(70))
+    left = f"mở đầu {common} kết thúc"
+    right = f"dòng khác dài hơn trước {common} phần mới"
+    assert set(passage_fingerprints(left)) & set(passage_fingerprints(right))
+    assert not passage_fingerprints("vài từ thông dụng")
+
+
+def test_matching_frozen_passage_excludes_all_questions_from_the_source_group():
+    from scripts.build_tiered_datasets import Candidate
+    from scripts.tiered_sources import link_vi_passages
+
+    passage = " ".join(f"từ{i}" for i in range(45))
+    frozen = {"tiny": {"test": [{"sample_id": "frozen", "doc_group_id": "tiny-doc",
+                               "context": f"giới thiệu {passage} kết luận"}]}}
+    rows = [Candidate("a", "s", "d", "conflict", "vi", f"{passage} chi tiết", "q", "a"),
+            Candidate("b", "s", "d", "conflict", "vi", "Một câu khác trong tài liệu.", "q", "a"),
+            Candidate("c", "s", "d", "clean", "vi", "Tài liệu độc lập.", "q", "a")]
+    clean, _, _ = link_vi_passages(rows, frozen, set(), set())
+    assert [row.sample_id for row in clean] == ["c"]
+
+
+def test_holdout_allocation_keeps_at_least_one_hvu_training_group():
+    from scripts.build_tiered_datasets import HVU, vi_assignments
+
+    rows = [{"doc_group_id": group, "source": HVU}
+            for group, count in (("small", 2), ("medium", 80), ("large", 680))
+            for _ in range(count)]
+    result = vi_assignments(rows, set(), set(), set())
+    assert "train" in result.values() and "test" in result.values()
+
+
 class TieredDatasetsTest(unittest.TestCase):
     def test_tier_assignment_respects_pilot_holdout_and_reserved_tiny(self):
         from scripts import build_tiered_datasets as build

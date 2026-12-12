@@ -8,6 +8,7 @@ from itertools import islice
 import json
 import re
 from urllib.parse import unquote
+from zlib import crc32
 
 if __package__:
     from . import build_tiered_datasets as b
@@ -385,6 +386,81 @@ def enterprise(hub):
 @lru_cache(maxsize=8192)
 def context_fingerprint(context):
     return b.digest(b.normalized(context))
+
+
+PASSAGE_WORDS = 64
+PASSAGE_WINDOW = 7
+FROZEN_PASSAGE_WORDS = 39
+_HASH_BASE = 1_000_003
+_HASH_MASK = 2**64 - 1
+
+
+@lru_cache(maxsize=50000)
+def word_hash(word):
+    return crc32(word.encode("utf-8")) + 1
+
+
+def passage_fingerprints(text, width=PASSAGE_WORDS):
+    """Winnowed hashes guaranteeing a match at width + window - 1 words."""
+    words = list(map(word_hash, re.findall(r"\w+", b.normalized(text))))
+    if len(words) < width + PASSAGE_WINDOW - 1:
+        return ()
+    power = pow(_HASH_BASE, width - 1, 2**64)
+    roll = 0
+    for word in words[:width]:
+        roll = (roll * _HASH_BASE + word) & _HASH_MASK
+    hashes = [roll]
+    for old, new in zip(words, words[width:]):
+        roll = ((roll - old * power) * _HASH_BASE + new) & _HASH_MASK
+        hashes.append(roll)
+    return set(min(hashes[i:i + PASSAGE_WINDOW])
+               for i in range(len(hashes) - PASSAGE_WINDOW + 1))
+
+
+def link_vi_passages(rows, fixed, pilot, holdout):
+    parents, owners = {}, {}
+
+    def root(group):
+        parents.setdefault(group, group)
+        while parents[group] != group:
+            parents[group] = parents[parents[group]]
+            group = parents[group]
+        return group
+
+    def join(left, right):
+        left, right = sorted((root(left), root(right)))
+        parents[right] = left
+
+    frozen, frozen_passages, blocked = {}, set(), set()
+    for splits in fixed.values():
+        for examples in splits.values():
+            for row in examples:
+                frozen[row["sample_id"]] = row["doc_group_id"]
+                frozen_passages.update(passage_fingerprints(row["context"], FROZEN_PASSAGE_WORDS))
+    seen = set()
+    for row in rows:
+        if row.lang != "vi":
+            continue
+        if row.sample_id in frozen:
+            join(row.group, frozen[row.sample_id])
+        pair = row.group, context_fingerprint(row.context)
+        if pair in seen:
+            continue
+        seen.add(pair)
+        if frozen_passages and frozen_passages.intersection(passage_fingerprints(row.context, FROZEN_PASSAGE_WORDS)):
+            blocked.add(row.group)
+        for key in passage_fingerprints(row.context):
+            join(row.group, owners.setdefault(key, row.group))
+
+    reserved = {root(group) for group in set(frozen.values()) | blocked}
+    protected_pilot = {root(group) for group in pilot}
+    test_only = {root(group) for group in holdout}
+    clean = []
+    for row in rows:
+        group = root(row.group)
+        if group not in reserved and not (row.source == b.QUAD_VAL and group in protected_pilot):
+            clean.append(replace(row, group=group) if group != row.group else row)
+    return clean, protected_pilot, test_only
 
 
 def link_groups(rows):

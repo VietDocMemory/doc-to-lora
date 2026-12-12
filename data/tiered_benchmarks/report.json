@@ -46,19 +46,20 @@
       "qa": 3000,
       "target_qa": 3000,
       "shortfall_qa": 0,
-      "parquet_rows": 1254,
+      "parquet_rows": 643,
       "answerable": 3000,
       "unanswerable": 0,
       "unanswerable_pct": 0.0,
-      "tokens_mean": 3465.72,
-      "tokens_min": 2119,
-      "tokens_max": 3691,
-      "chunks_mean": 7.67,
+      "tokens_mean": 3382.09,
+      "tokens_min": 2112,
+      "tokens_max": 3685,
+      "chunks_mean": 7.47,
       "sources": {
         "ntphuc149/ViBidLQA": 700,
-        "DANGDOCAO/GeneratingQuestions": 1000,
+        "DANGDOCAO/GeneratingQuestions": 369,
         "HienNGuit/Domain-ViWikiQA": 750,
-        "namviet157/VietDoc": 550
+        "namviet157/VietDoc": 1178,
+        "Dainn98/ViSecQA": 3
       }
     },
     {
@@ -71,16 +72,16 @@
       "answerable": 500,
       "unanswerable": 0,
       "unanswerable_pct": 0.0,
-      "tokens_mean": 3270.68,
-      "tokens_min": 2164,
-      "tokens_max": 3659,
-      "chunks_mean": 7.2,
+      "tokens_mean": 3397.04,
+      "tokens_min": 2315,
+      "tokens_max": 3679,
+      "chunks_mean": 7.41,
       "sources": {
         "ntphuc149/ViBidLQA": 143,
-        "DANGDOCAO/GeneratingQuestions": 174,
-        "HienNGuit/Domain-ViWikiQA": 126,
+        "DANGDOCAO/GeneratingQuestions": 179,
+        "HienNGuit/Domain-ViWikiQA": 124,
         "sailor2/Vietnamese_RAG": 29,
-        "Dainn98/ViSecQA": 28
+        "Dainn98/ViSecQA": 25
       }
     },
     {
@@ -89,20 +90,20 @@
       "qa": 15000,
       "target_qa": 15000,
       "shortfall_qa": 0,
-      "parquet_rows": 1947,
+      "parquet_rows": 756,
       "answerable": 15000,
       "unanswerable": 0,
       "unanswerable_pct": 0.0,
-      "tokens_mean": 3455.13,
-      "tokens_min": 2119,
-      "tokens_max": 3695,
-      "chunks_mean": 7.65,
+      "tokens_mean": 3423.84,
+      "tokens_min": 2112,
+      "tokens_max": 3685,
+      "chunks_mean": 7.58,
       "sources": {
-        "DANGDOCAO/GeneratingQuestions": 5000,
-        "ntphuc149/ViBidLQA": 3309,
+        "DANGDOCAO/GeneratingQuestions": 369,
+        "ntphuc149/ViBidLQA": 2652,
         "HienNGuit/Domain-ViWikiQA": 2500,
-        "namviet157/VietDoc": 4160,
-        "Dainn98/ViSecQA": 31
+        "namviet157/VietDoc": 9426,
+        "Dainn98/ViSecQA": 53
       }
     },
     {
@@ -115,14 +116,13 @@
       "answerable": 1000,
       "unanswerable": 0,
       "unanswerable_pct": 0.0,
-      "tokens_mean": 3396.96,
-      "tokens_min": 2250,
-      "tokens_max": 3683,
-      "chunks_mean": 7.46,
+      "tokens_mean": 3499.67,
+      "tokens_min": 2403,
+      "tokens_max": 3687,
+      "chunks_mean": 7.77,
       "sources": {
-        "DANGDOCAO/GeneratingQuestions": 498,
-        "ntphuc149/ViBidLQA": 233,
-        "HienNGuit/Domain-ViWikiQA": 269
+        "ntphuc149/ViBidLQA": 224,
+        "HienNGuit/Domain-ViWikiQA": 776
       }
     },
     {
@@ -135,10 +135,10 @@
       "answerable": 2000,
       "unanswerable": 0,
       "unanswerable_pct": 0.0,
-      "tokens_mean": 3277.62,
+      "tokens_mean": 3397.87,
       "tokens_min": 2132,
-      "tokens_max": 3668,
-      "chunks_mean": 7.22,
+      "tokens_max": 3679,
+      "chunks_mean": 7.43,
       "sources": {
         "DANGDOCAO/GeneratingQuestions": 700,
         "HienNGuit/Domain-ViWikiQA": 500,
@@ -290,6 +290,7 @@
     "Small and Medium can reuse a sample within the same split; split assignment is global.",
     "Removed 18 Domain-ViWikiQA/ViQuAD validation rows matching pilot titles or 5-grams.",
     "Short Vietnamese source units were bundled within their domain or statute before splitting. Every original article belongs to at most one bundle.",
+    "Vietnamese splits exclude shared passages of 70 or more normalized words. The check against frozen Tiny and Stress uses a stricter 45-word threshold.",
     "Natural Questions scan cap: 8,000; streaming enabled for all splits."
   ]
 }

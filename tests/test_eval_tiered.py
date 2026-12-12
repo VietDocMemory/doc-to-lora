@@ -42,6 +42,20 @@ def test_english_refusal_is_scored_and_returned_in_english():
     assert result["em"] == result["f1"] == result["rouge_l"] == 1.0
 
 
+def test_eval_digest_check_rejects_replaced_file(tmp_path):
+    from hashlib import sha256
+    import pytest
+    from scripts.eval_tiered_baselines import check_input_digest
+
+    path = tmp_path / "test.jsonl"
+    path.write_bytes(b"abcd")
+    expected = sha256(b"abcd").hexdigest()
+    assert check_input_digest(path, expected) == expected
+    path.write_bytes(b"dcba")
+    with pytest.raises(ValueError, match="SHA-256"):
+        check_input_digest(path, expected)
+
+
 def test_each_baseline_gets_its_intended_context_and_trust_reuses_branches():
     evaluator = Evaluator.__new__(Evaluator)
     calls = []

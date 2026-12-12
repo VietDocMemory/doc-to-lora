@@ -66,7 +66,7 @@ uv run --no-project --with datasets --with python-dotenv --with transformers --w
 python -m scripts.eval_tiered_baselines --dry-run
 ```
 
-`data/tiered_benchmarks/report.json` ghi số QA theo split và nguồn. Dry-run dùng dự đoán giả lập và không đo latency; báo cáo nằm dưới `eval_results/tiered_eval/dry_run/`.
+`data/tiered_benchmarks/report.json` ghi số QA theo split và nguồn. Trình đánh giá đối chiếu SHA-256 của từng JSONL với `data/tiered_benchmarks/eval_inputs.json` trước khi dùng dữ liệu. Dry-run dùng dự đoán giả lập và không đo latency; báo cáo nằm dưới `eval_results/tiered_eval/dry_run/`.
 
 Trên Vast.ai, dùng môi trường Linux CUDA của dự án có PyTorch BF16, FlashAttention 2 và `HF_TOKEN`. Chép các JSONL `test` gốc của `vietdoc_tiny`, `vietdoc_enterprise_stress`, `endoc_tiny`, `vietdoc_small` và `endoc_small` lên máy thuê dưới cùng thư mục `master_jsonl`; Parquet trên Hub không mang theo biên chunk hoặc cờ `has_prior_trap`. Nếu dùng gói `vast-benchmark-inputs.tar.gz` đã tạo, giải nén gói ở thư mục muốn lưu `master_jsonl`.
 

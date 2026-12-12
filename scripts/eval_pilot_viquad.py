@@ -13,7 +13,10 @@ from pathlib import Path
 from statistics import mean
 from time import perf_counter
 
-from scripts.prepare_vi_datasets import REFUSAL
+if __package__:
+    from .prepare_vi_datasets import REFUSAL
+else:
+    from prepare_vi_datasets import REFUSAL
 
 PILOT = "pilot/checkpoint-1000"
 VIETDOC = "namviet157/VietDoc"

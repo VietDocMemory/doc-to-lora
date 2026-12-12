@@ -400,6 +400,25 @@ def vi_assignments(rows, pilot, reserved, test_only):
             by_group[row["doc_group_id"]][quota_source(row["source"])] += 1
     assignments = {group: "test" if group in test_only and group not in pilot else "train"
                    for group in by_group}
+    train_required = set(pilot)
+    for source in (HVU, WIKI, BID):
+        candidates = sorted(
+            (group for group, counts in by_group.items()
+             if counts[source] and assignments[group] == "train"),
+            key=lambda group: (by_group[group][source], digest("train", group)),
+        )
+        capacity = sum(by_group[group][source] for group in candidates)
+        # Reserve training evidence before taking whole groups for holdouts.
+        # When the clean population is small, prioritize meeting the test cap
+        # while retaining at least one original document group for training.
+        count = max(1, min(VI_SMALL_TRAIN[source], capacity - VI_TEST_CAPS[source] - 100))
+        kept = sum(by_group[group][source] for group in candidates if group in train_required)
+        for group in candidates:
+            if kept >= count:
+                break
+            if group not in train_required:
+                train_required.add(group)
+                kept += by_group[group][source]
 
     def allocate(split, quotas):
         have = Counter()
@@ -408,7 +427,7 @@ def vi_assignments(rows, pilot, reserved, test_only):
                 have.update(counts)
         for source, quota in quotas.items():
             choices = sorted((group for group, counts in by_group.items()
-                              if counts[source] and group not in pilot | test_only
+                              if counts[source] and group not in train_required | test_only
                               and assignments[group] == "train"),
                              key=lambda group: (by_group[group][source], digest(split, group)))
             for group in choices:
@@ -419,7 +438,7 @@ def vi_assignments(rows, pilot, reserved, test_only):
 
     allocate("test", VI_TEST_CAPS)
     allocate("validation", {HVU: 500, WIKI: 400, BID: 200})
-    rebalance_holdouts(rows, assignments, pilot)
+    rebalance_holdouts(rows, assignments, train_required)
     return assignments
 
 
@@ -439,6 +458,11 @@ def join_chunks(chunks):
 
 
 def datasets_for(candidates, budget, pilot, test_only, fixed=None, vietnamese_only=False):
+    if __package__:
+        from .tiered_sources import FROZEN_PASSAGE_WORDS, link_vi_passages, passage_fingerprints
+    else:
+        from tiered_sources import FROZEN_PASSAGE_WORDS, link_vi_passages, passage_fingerprints
+
     fixed = fixed or {}
     reserved_fixed = {r["doc_group_id"] for splits in fixed.values() for rows in splits.values() for r in rows}
     frozen_ids = {r["sample_id"] for splits in fixed.values() for rows in splits.values() for r in rows}
@@ -462,6 +486,27 @@ def datasets_for(candidates, budget, pilot, test_only, fixed=None, vietnamese_on
             compact[row.lang].append(materialize(row, chunks))
         else:
             rejected[row.source] += 1
+    # Re-check rendered windows: a matching span can cross paragraph or chunk
+    # boundaries even if its source passages did not match individually.
+    rendered = {}
+    for row in packed["vi"] + compact["vi"]:
+        rendered.setdefault((row["doc_group_id"], row["chunks"]), row["sample_id"])
+    representatives = [replace(groups[sample_id], context=join_chunks(chunks))
+                       for (_group, chunks), sample_id in rendered.items()]
+    linked, pilot, test_only = link_vi_passages(representatives, fixed, pilot, test_only)
+    mapped = {groups[row.sample_id].group: row.group for row in linked}
+
+    def remap(rows):
+        result = []
+        for row in rows:
+            group = mapped.get(row["doc_group_id"])
+            if group is not None and not (row["source"] == QUAD_VAL and group in pilot):
+                row["doc_group_id"] = group
+                groups[row["sample_id"]] = replace(groups[row["sample_id"]], group=group)
+                result.append(row)
+        return result
+
+    packed["vi"], compact["vi"] = remap(packed["vi"]), remap(compact["vi"])
     print("Rejected by context budget/evidence:", dict(rejected), flush=True)
     result = dict(fixed)
     for lang in (("vi",) if vietnamese_only else ("vi", "en")):
@@ -498,6 +543,13 @@ def datasets_for(candidates, budget, pilot, test_only, fixed=None, vietnamese_on
         stress = [r for r in rows if r["source"] == STRESS]
         if lang == "vi" and "vietdoc_enterprise_stress" not in fixed:
             result["vietdoc_enterprise_stress"] = {"test": stress}
+            frozen_passages = set()
+            for row in [*tiny.values(), *stress]:
+                frozen_passages.update(passage_fingerprints(join_chunks(row["chunks"]), FROZEN_PASSAGE_WORDS))
+            windows = {(r["doc_group_id"], r["chunks"]) for r in rows if r["source"] not in {LEGAL, STRESS}}
+            for group, chunks in windows:
+                if frozen_passages.intersection(passage_fingerprints(join_chunks(chunks), FROZEN_PASSAGE_WORDS)):
+                    reserved.add(group)
         remaining = [groups[r["sample_id"]] for r in rows if r["source"] not in {STRESS, LEGAL}]
         assignments = assign_groups(remaining, pilot, reserved, test_only)
         if lang == "vi":
@@ -541,15 +593,25 @@ def datasets_for(candidates, budget, pilot, test_only, fixed=None, vietnamese_on
                     print(f"{prefix}_{tier}/{split}: {len(output[split])}/{size}; quota gaps {shortfalls}",
                           flush=True)
             result[f"{prefix}_{tier}"] = output
-    return result
+    return result, pilot
 
 
 def verify(output, names, budget, pilot):
     import pyarrow as pa
     import pyarrow.parquet as pq
+    if __package__:
+        from .tiered_sources import FROZEN_PASSAGE_WORDS, passage_fingerprints
+    else:
+        from tiered_sources import FROZEN_PASSAGE_WORDS, passage_fingerprints
 
     counts = []
     memberships = {}
+    vi_passages, vi_contexts, frozen_passages = {}, set(), set()
+    frozen_names = {"vietdoc_tiny", "vietdoc_enterprise_stress"}
+    for name in frozen_names & set(names):
+        with (output / "master_jsonl" / name / "test.jsonl").open(encoding="utf-8") as stream:
+            for line in stream:
+                frozen_passages.update(passage_fingerprints(json.loads(line)["context"], FROZEN_PASSAGE_WORDS))
     schema = pa.schema([("context", pa.string()), ("prompts", pa.list_(pa.string())),
                         ("responses", pa.list_(pa.string()))])
     for name, splits in names.items():
@@ -577,6 +639,14 @@ def verify(output, names, budget, pilot):
                 for key in (("group", group), ("context", digest(normalized(context)))):
                     if memberships.setdefault(key, split) != split:
                         raise ValueError(f"Split leakage: {name}/{split}, {key[0]} {row['sample_id']}")
+                if row["lang"] == "vi" and (split, key[1]) not in vi_contexts:
+                    vi_contexts.add((split, key[1]))
+                    for fingerprint in passage_fingerprints(context):
+                        if vi_passages.setdefault(fingerprint, split) != split:
+                            raise ValueError(f"Long source-passage overlap: {name}/{split} {row['sample_id']}")
+                    if (name not in frozen_names and split != "test" and frozen_passages.intersection(
+                            passage_fingerprints(context, FROZEN_PASSAGE_WORDS))):
+                        raise ValueError(f"Overlap with frozen test passage: {name}/{split} {row['sample_id']}")
                 sizes.append(size)
                 chunks.append(len(parts))
             table = pq.read_table(output / "d2l_parquet" / name / f"{split}.parquet")
@@ -644,9 +714,11 @@ def main():
     from transformers import AutoTokenizer
 
     if __package__:
-        from .tiered_sources import collect
+        from .tiered_sources import collect, link_vi_passages
+        from .eval_tiered_baselines import INPUTS, check_input_digest
     else:
-        from tiered_sources import collect
+        from tiered_sources import collect, link_vi_passages
+        from eval_tiered_baselines import INPUTS, check_input_digest
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "data/tiered_benchmarks")
@@ -665,7 +737,10 @@ def main():
                 fixed[name] = {"test": [json.loads(line) for line in stream]}
         retained = [row for row in old["splits"] if row["dataset"].startswith("endoc_")]
     candidates, pilot, holdout, notes = collect(token, args.nq_scan, args.rebalance_vi)
-    datasets = datasets_for(candidates, budget, pilot, holdout, fixed, args.rebalance_vi)
+    candidates, pilot, holdout = link_vi_passages(candidates, fixed, pilot, holdout)
+    notes.append("Vietnamese splits exclude shared passages of 70 or more normalized words. "
+                 "The check against frozen Tiny and Stress uses a stricter 45-word threshold.")
+    datasets, pilot = datasets_for(candidates, budget, pilot, holdout, fixed, args.rebalance_vi)
     del candidates
     if args.rebalance_vi:
         notes += [note for note in old["notes"] if note.startswith("Natural Questions scan cap:")]
@@ -676,7 +751,18 @@ def main():
                 raise ValueError(f"{name}/{split}: {len(rows)}/{count} eligible after split and source caps")
             if split == "train" and not {BID, HVU, WIKI, QUAD} <= {quota_source(r["source"]) for r in rows}:
                 raise ValueError(f"{name}/train is missing required source coverage")
+    actual = Counter(quota_source(row["source"]) for row in datasets["vietdoc_medium"]["test"])
+    desired = MEDIUM_TEST["vi"]
+    deviations = {source: {"target": count, "actual": actual[source]}
+                  for source, count in desired.items() if actual[source] != count}
+    if deviations:
+        notes.append(f"VietDoc Medium test source deviations under caps: {json.dumps(deviations)}")
     export(args.output, datasets, budget, pilot, notes, retained)
+    manifest = {name: check_input_digest(args.output / "master_jsonl" / folder / "test.jsonl")
+                for name, (folder, _count) in INPUTS.items()}
+    pending = args.output / "eval_inputs.json.tmp"
+    pending.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    pending.replace(args.output / "eval_inputs.json")
 
 
 if __name__ == "__main__":
