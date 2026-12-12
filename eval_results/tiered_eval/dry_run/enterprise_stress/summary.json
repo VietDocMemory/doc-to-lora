@@ -1,0 +1,161 @@
+{
+  "config": {
+    "dry_run": true,
+    "inference": false,
+    "input_sha256": "48fb346961f6a11fa850606432edc89ea46dd2658a193f1b74be3c1078c0e91f"
+  },
+  "groups": {
+    "Overall": {
+      "Full Context": {
+        "n": 931,
+        "em": 0.33404940923737914,
+        "f1": 0.3358043988560618,
+        "rouge_l": 0.3358043988560618,
+        "answerability_accuracy": 0.6670247046186896,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33297529538131043
+      },
+      "RAG": {
+        "n": 931,
+        "em": 0.33297529538131043,
+        "f1": 0.33498329813212235,
+        "rouge_l": 0.334950749227393,
+        "answerability_accuracy": 0.6659505907626209,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33404940923737914
+      },
+      "Doc-to-LoRA": {
+        "n": 931,
+        "em": 0.33297529538131043,
+        "f1": 0.334569216557526,
+        "rouge_l": 0.3345214781639229,
+        "answerability_accuracy": 0.6670247046186896,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33297529538131043
+      },
+      "TrustMargin": {
+        "n": 931,
+        "em": 0.33404940923737914,
+        "f1": 0.3358043988560618,
+        "rouge_l": 0.3358043988560618,
+        "answerability_accuracy": 0.6670247046186896,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33297529538131043
+      }
+    },
+    "Answerable": {
+      "Full Context": {
+        "n": 931,
+        "em": 0.33404940923737914,
+        "f1": 0.3358043988560618,
+        "rouge_l": 0.3358043988560618,
+        "answerability_accuracy": 0.6670247046186896,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33297529538131043
+      },
+      "RAG": {
+        "n": 931,
+        "em": 0.33297529538131043,
+        "f1": 0.33498329813212235,
+        "rouge_l": 0.334950749227393,
+        "answerability_accuracy": 0.6659505907626209,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33404940923737914
+      },
+      "Doc-to-LoRA": {
+        "n": 931,
+        "em": 0.33297529538131043,
+        "f1": 0.334569216557526,
+        "rouge_l": 0.3345214781639229,
+        "answerability_accuracy": 0.6670247046186896,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33297529538131043
+      },
+      "TrustMargin": {
+        "n": 931,
+        "em": 0.33404940923737914,
+        "f1": 0.3358043988560618,
+        "rouge_l": 0.3358043988560618,
+        "answerability_accuracy": 0.6670247046186896,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33297529538131043
+      }
+    },
+    "Unanswerable": {
+      "Full Context": {
+        "n": 0,
+        "em": null,
+        "f1": null,
+        "rouge_l": null,
+        "answerability_accuracy": null,
+        "false_refusal_rate": null,
+        "latency_ms": null
+      },
+      "RAG": {
+        "n": 0,
+        "em": null,
+        "f1": null,
+        "rouge_l": null,
+        "answerability_accuracy": null,
+        "false_refusal_rate": null,
+        "latency_ms": null
+      },
+      "Doc-to-LoRA": {
+        "n": 0,
+        "em": null,
+        "f1": null,
+        "rouge_l": null,
+        "answerability_accuracy": null,
+        "false_refusal_rate": null,
+        "latency_ms": null
+      },
+      "TrustMargin": {
+        "n": 0,
+        "em": null,
+        "f1": null,
+        "rouge_l": null,
+        "answerability_accuracy": null,
+        "false_refusal_rate": null,
+        "latency_ms": null
+      }
+    },
+    "has_prior_trap": {
+      "Full Context": {
+        "n": 4,
+        "em": 0.0,
+        "f1": 0.0,
+        "rouge_l": 0.0,
+        "answerability_accuracy": 0.5,
+        "latency_ms": null,
+        "false_refusal_rate": 0.5
+      },
+      "RAG": {
+        "n": 4,
+        "em": 0.5,
+        "f1": 0.515625,
+        "rouge_l": 0.515625,
+        "answerability_accuracy": 1,
+        "latency_ms": null,
+        "false_refusal_rate": 0
+      },
+      "Doc-to-LoRA": {
+        "n": 4,
+        "em": 0.5,
+        "f1": 0.5,
+        "rouge_l": 0.5,
+        "answerability_accuracy": 0.5,
+        "latency_ms": null,
+        "false_refusal_rate": 0.5
+      },
+      "TrustMargin": {
+        "n": 4,
+        "em": 0.0,
+        "f1": 0.0,
+        "rouge_l": 0.0,
+        "answerability_accuracy": 0.5,
+        "latency_ms": null,
+        "false_refusal_rate": 0.5
+      }
+    }
+  }
+}

@@ -55,3 +55,23 @@ bash scripts/run_vastai.sh --stage full
 ```
 
 Script ghi log và mức dùng VRAM của smoke-test 20 step vào `train_outputs/vast/`. Nếu smoke-test đạt, script mở phiên `tmux` và in lệnh attach. Checkpoint đầy đủ được đẩy mỗi 1.000 step vào `pilot/checkpoint-*` hoặc `full/checkpoint-*` trong cùng model repo; hai giai đoạn đều khởi tạo từ checkpoint Sakana.
+
+## Benchmark phân cấp
+
+Trên CPU, có thể cân bằng lại VietDoc Small/Medium từ bản xuất hiện có, giữ nguyên Tiny, Enterprise Stress và các split tiếng Anh:
+
+```bash
+uv run --no-project --with datasets --with python-dotenv --with transformers --with jinja2 \
+  python -m scripts.build_tiered_datasets --rebalance-vi
+python -m scripts.eval_tiered_baselines --dry-run
+```
+
+`data/tiered_benchmarks/report.json` ghi số QA theo split và nguồn. Dry-run dùng dự đoán giả lập và không đo latency; báo cáo nằm dưới `eval_results/tiered_eval/dry_run/`.
+
+Trên Vast.ai, dùng môi trường Linux CUDA của dự án có PyTorch BF16, FlashAttention 2 và `HF_TOKEN`. Chép các JSONL `test` gốc của `vietdoc_tiny`, `vietdoc_enterprise_stress`, `endoc_tiny`, `vietdoc_small` và `endoc_small` lên máy thuê dưới cùng thư mục `master_jsonl`; Parquet trên Hub không mang theo biên chunk hoặc cờ `has_prior_trap`. Nếu dùng gói `vast-benchmark-inputs.tar.gz` đã tạo, giải nén gói ở thư mục muốn lưu `master_jsonl`.
+
+```bash
+bash scripts/run_vastai_benchmark.sh --input /path/to/master_jsonl
+```
+
+Thêm `--limit 2` để chạy smoke-test GPU riêng. Trình chạy tự tải Qwen, pilot 3000 và hai mô hình BGE vào Hugging Face cache; mặc định đánh giá cả năm tập theo thứ tự nêu trên.

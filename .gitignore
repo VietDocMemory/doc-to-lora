@@ -11,6 +11,10 @@ trained_d2l/
 /data/processed_datasets/
 /data/raw_datasets/
 /data/distil/
+/data/tiered_benchmarks/master_jsonl/
+/data/tiered_benchmarks/d2l_parquet/
+/data/tiered_benchmarks/*.tar.gz
+/data/.tiered-*/
 __pycache__/
 *egg-info/
 .vscode/

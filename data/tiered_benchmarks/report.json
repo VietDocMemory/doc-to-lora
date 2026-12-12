@@ -1,0 +1,295 @@
+{
+  "splits": [
+    {
+      "dataset": "vietdoc_tiny",
+      "split": "test",
+      "qa": 447,
+      "target_qa": 447,
+      "shortfall_qa": 0,
+      "parquet_rows": 447,
+      "answerable": 272,
+      "unanswerable": 175,
+      "unanswerable_pct": 39.15,
+      "tokens_mean": 296.52,
+      "tokens_min": 14,
+      "tokens_max": 3621,
+      "chunks_mean": 1.38,
+      "sources": {
+        "NamSyntax/Vietnamese-Legal-QA-RAG": 317,
+        "ura-hcmut/ViHERMES": 80,
+        "Dainn98/ViSecQA": 28,
+        "ntphuc149/ViBidLQA": 21,
+        "DANGDOCAO/GeneratingQuestions": 1
+      }
+    },
+    {
+      "dataset": "vietdoc_enterprise_stress",
+      "split": "test",
+      "qa": 931,
+      "target_qa": null,
+      "shortfall_qa": null,
+      "parquet_rows": 931,
+      "answerable": 931,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3605.7,
+      "tokens_min": 2050,
+      "tokens_max": 3915,
+      "chunks_mean": 7.56,
+      "sources": {
+        "daudaudinang/vn-enterprise-rag-bench300": 931
+      }
+    },
+    {
+      "dataset": "vietdoc_small",
+      "split": "train",
+      "qa": 3000,
+      "target_qa": 3000,
+      "shortfall_qa": 0,
+      "parquet_rows": 1254,
+      "answerable": 3000,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3465.72,
+      "tokens_min": 2119,
+      "tokens_max": 3691,
+      "chunks_mean": 7.67,
+      "sources": {
+        "ntphuc149/ViBidLQA": 700,
+        "DANGDOCAO/GeneratingQuestions": 1000,
+        "HienNGuit/Domain-ViWikiQA": 750,
+        "namviet157/VietDoc": 550
+      }
+    },
+    {
+      "dataset": "vietdoc_small",
+      "split": "test",
+      "qa": 500,
+      "target_qa": 500,
+      "shortfall_qa": 0,
+      "parquet_rows": 500,
+      "answerable": 500,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3270.68,
+      "tokens_min": 2164,
+      "tokens_max": 3659,
+      "chunks_mean": 7.2,
+      "sources": {
+        "ntphuc149/ViBidLQA": 143,
+        "DANGDOCAO/GeneratingQuestions": 174,
+        "HienNGuit/Domain-ViWikiQA": 126,
+        "sailor2/Vietnamese_RAG": 29,
+        "Dainn98/ViSecQA": 28
+      }
+    },
+    {
+      "dataset": "vietdoc_medium",
+      "split": "train",
+      "qa": 15000,
+      "target_qa": 15000,
+      "shortfall_qa": 0,
+      "parquet_rows": 1947,
+      "answerable": 15000,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3455.13,
+      "tokens_min": 2119,
+      "tokens_max": 3695,
+      "chunks_mean": 7.65,
+      "sources": {
+        "DANGDOCAO/GeneratingQuestions": 5000,
+        "ntphuc149/ViBidLQA": 3309,
+        "HienNGuit/Domain-ViWikiQA": 2500,
+        "namviet157/VietDoc": 4160,
+        "Dainn98/ViSecQA": 31
+      }
+    },
+    {
+      "dataset": "vietdoc_medium",
+      "split": "validation",
+      "qa": 1000,
+      "target_qa": 1000,
+      "shortfall_qa": 0,
+      "parquet_rows": 1000,
+      "answerable": 1000,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3396.96,
+      "tokens_min": 2250,
+      "tokens_max": 3683,
+      "chunks_mean": 7.46,
+      "sources": {
+        "DANGDOCAO/GeneratingQuestions": 498,
+        "ntphuc149/ViBidLQA": 233,
+        "HienNGuit/Domain-ViWikiQA": 269
+      }
+    },
+    {
+      "dataset": "vietdoc_medium",
+      "split": "test",
+      "qa": 2000,
+      "target_qa": 2000,
+      "shortfall_qa": 0,
+      "parquet_rows": 2000,
+      "answerable": 2000,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3277.62,
+      "tokens_min": 2132,
+      "tokens_max": 3668,
+      "chunks_mean": 7.22,
+      "sources": {
+        "DANGDOCAO/GeneratingQuestions": 700,
+        "HienNGuit/Domain-ViWikiQA": 500,
+        "ntphuc149/ViBidLQA": 400,
+        "taidng/UIT-ViQuAD2.0": 250,
+        "sailor2/Vietnamese_RAG": 45,
+        "Dainn98/ViSecQA": 105
+      }
+    },
+    {
+      "dataset": "endoc_tiny",
+      "split": "test",
+      "qa": 400,
+      "target_qa": 400,
+      "shortfall_qa": 0,
+      "parquet_rows": 400,
+      "answerable": 200,
+      "unanswerable": 200,
+      "unanswerable_pct": 50.0,
+      "tokens_mean": 3613.64,
+      "tokens_min": 2049,
+      "tokens_max": 3912,
+      "chunks_mean": 7.65,
+      "sources": {
+        "bigai-nlco/LooGLE": 150,
+        "PatronusAI/financebench": 13,
+        "rajpurkar/squad_v2": 36,
+        "google-research-datasets/natural_questions": 195,
+        "allenai/qasper": 6
+      }
+    },
+    {
+      "dataset": "endoc_small",
+      "split": "train",
+      "qa": 3000,
+      "target_qa": 3000,
+      "shortfall_qa": 0,
+      "parquet_rows": 2025,
+      "answerable": 3000,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3493.66,
+      "tokens_min": 2051,
+      "tokens_max": 3914,
+      "chunks_mean": 7.53,
+      "sources": {
+        "google-research-datasets/natural_questions": 1048,
+        "rajpurkar/squad_v2": 1401,
+        "bigai-nlco/LooGLE": 294,
+        "allenai/qasper": 257
+      }
+    },
+    {
+      "dataset": "endoc_small",
+      "split": "test",
+      "qa": 500,
+      "target_qa": 500,
+      "shortfall_qa": 0,
+      "parquet_rows": 500,
+      "answerable": 500,
+      "unanswerable": 0,
+      "unanswerable_pct": 0.0,
+      "tokens_mean": 3460.61,
+      "tokens_min": 2048,
+      "tokens_max": 3911,
+      "chunks_mean": 7.46,
+      "sources": {
+        "google/xtreme": 100,
+        "google-research-datasets/natural_questions": 214,
+        "rajpurkar/squad_v2": 171,
+        "bigai-nlco/LooGLE": 15
+      }
+    },
+    {
+      "dataset": "endoc_medium",
+      "split": "train",
+      "qa": 15000,
+      "target_qa": 15000,
+      "shortfall_qa": 0,
+      "parquet_rows": 3838,
+      "answerable": 13289,
+      "unanswerable": 1711,
+      "unanswerable_pct": 11.41,
+      "tokens_mean": 3377.79,
+      "tokens_min": 2048,
+      "tokens_max": 3914,
+      "chunks_mean": 7.43,
+      "sources": {
+        "google-research-datasets/natural_questions": 2632,
+        "rajpurkar/squad_v2": 11568,
+        "allenai/qasper": 655,
+        "bigai-nlco/LooGLE": 145
+      }
+    },
+    {
+      "dataset": "endoc_medium",
+      "split": "validation",
+      "qa": 1000,
+      "target_qa": 1000,
+      "shortfall_qa": 0,
+      "parquet_rows": 1000,
+      "answerable": 827,
+      "unanswerable": 173,
+      "unanswerable_pct": 17.3,
+      "tokens_mean": 3385.11,
+      "tokens_min": 2069,
+      "tokens_max": 3910,
+      "chunks_mean": 7.42,
+      "sources": {
+        "google-research-datasets/natural_questions": 252,
+        "rajpurkar/squad_v2": 667,
+        "allenai/qasper": 77,
+        "bigai-nlco/LooGLE": 4
+      }
+    },
+    {
+      "dataset": "endoc_medium",
+      "split": "test",
+      "qa": 2000,
+      "target_qa": 2000,
+      "shortfall_qa": 0,
+      "parquet_rows": 2000,
+      "answerable": 1890,
+      "unanswerable": 110,
+      "unanswerable_pct": 5.5,
+      "tokens_mean": 3341.18,
+      "tokens_min": 2048,
+      "tokens_max": 3912,
+      "chunks_mean": 7.37,
+      "sources": {
+        "google/xtreme": 401,
+        "bigai-nlco/LooGLE": 65,
+        "google-research-datasets/natural_questions": 137,
+        "rajpurkar/squad_v2": 1381,
+        "allenai/qasper": 16
+      }
+    }
+  ],
+  "overlapping_doc_groups": 0,
+  "overlapping_contexts": 0,
+  "parquet_readback": true,
+  "all_splits_nonempty": true,
+  "all_size_targets_met": true,
+  "notes": [
+    "Extractive filters are operational single-evidence criteria where the source provides no hop labels.",
+    "MLQA.vi.vi was inspected but excluded: the released questions were translated from English and the rows do not identify a native-question subset.",
+    "Vietnamese Legal Tiny contexts are preserved exactly. Paragraph-level negative labels are not extended to neighboring passages; short negatives outside Legal are rejected.",
+    "Compact original ViHERMES and ViSecQA evidence can be used for the named Tiny quotas only.",
+    "Small and Medium can reuse a sample within the same split; split assignment is global.",
+    "Removed 18 Domain-ViWikiQA/ViQuAD validation rows matching pilot titles or 5-grams.",
+    "Short Vietnamese source units were bundled within their domain or statute before splitting. Every original article belongs to at most one bundle.",
+    "Natural Questions scan cap: 8,000; streaming enabled for all splits."
+  ]
+}

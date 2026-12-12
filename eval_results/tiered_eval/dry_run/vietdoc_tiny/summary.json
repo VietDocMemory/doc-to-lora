@@ -1,0 +1,123 @@
+{
+  "config": {
+    "dry_run": true,
+    "inference": false,
+    "input_sha256": "ab1bb409dbe334475aa788de0be8e8bc3a61e326616c454e1126cb3fe34d834f"
+  },
+  "groups": {
+    "Overall": {
+      "Full Context": {
+        "n": 447,
+        "em": 0.465324384787472,
+        "f1": 0.4669613229146406,
+        "rouge_l": 0.4669613229146406,
+        "answerability_accuracy": 0.668903803131991,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33088235294117646
+      },
+      "RAG": {
+        "n": 447,
+        "em": 0.46308724832214765,
+        "f1": 0.46448434456187526,
+        "rouge_l": 0.46448434456187526,
+        "answerability_accuracy": 0.6644295302013423,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33455882352941174
+      },
+      "Doc-to-LoRA": {
+        "n": 447,
+        "em": 0.46308724832214765,
+        "f1": 0.4645744125712766,
+        "rouge_l": 0.4645744125712766,
+        "answerability_accuracy": 0.6666666666666666,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33455882352941174
+      },
+      "TrustMargin": {
+        "n": 447,
+        "em": 0.465324384787472,
+        "f1": 0.4669613229146406,
+        "rouge_l": 0.4669613229146406,
+        "answerability_accuracy": 0.668903803131991,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33088235294117646
+      }
+    },
+    "Answerable": {
+      "Full Context": {
+        "n": 272,
+        "em": 0.33455882352941174,
+        "f1": 0.33724893876045714,
+        "rouge_l": 0.33724893876045714,
+        "answerability_accuracy": 0.6691176470588235,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33088235294117646
+      },
+      "RAG": {
+        "n": 272,
+        "em": 0.33455882352941174,
+        "f1": 0.3368547868351406,
+        "rouge_l": 0.3368547868351406,
+        "answerability_accuracy": 0.6654411764705882,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33455882352941174
+      },
+      "Doc-to-LoRA": {
+        "n": 272,
+        "em": 0.33088235294117646,
+        "f1": 0.3333263324241199,
+        "rouge_l": 0.3333263324241199,
+        "answerability_accuracy": 0.6654411764705882,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33455882352941174
+      },
+      "TrustMargin": {
+        "n": 272,
+        "em": 0.33455882352941174,
+        "f1": 0.33724893876045714,
+        "rouge_l": 0.33724893876045714,
+        "answerability_accuracy": 0.6691176470588235,
+        "latency_ms": null,
+        "false_refusal_rate": 0.33088235294117646
+      }
+    },
+    "Unanswerable": {
+      "Full Context": {
+        "n": 175,
+        "em": 0.6685714285714286,
+        "f1": 0.6685714285714286,
+        "rouge_l": 0.6685714285714286,
+        "answerability_accuracy": 0.6685714285714286,
+        "latency_ms": null,
+        "false_refusal_rate": null
+      },
+      "RAG": {
+        "n": 175,
+        "em": 0.6628571428571428,
+        "f1": 0.6628571428571428,
+        "rouge_l": 0.6628571428571428,
+        "answerability_accuracy": 0.6628571428571428,
+        "latency_ms": null,
+        "false_refusal_rate": null
+      },
+      "Doc-to-LoRA": {
+        "n": 175,
+        "em": 0.6685714285714286,
+        "f1": 0.6685714285714286,
+        "rouge_l": 0.6685714285714286,
+        "answerability_accuracy": 0.6685714285714286,
+        "latency_ms": null,
+        "false_refusal_rate": null
+      },
+      "TrustMargin": {
+        "n": 175,
+        "em": 0.6685714285714286,
+        "f1": 0.6685714285714286,
+        "rouge_l": 0.6685714285714286,
+        "answerability_accuracy": 0.6685714285714286,
+        "latency_ms": null,
+        "false_refusal_rate": null
+      }
+    }
+  }
+}
