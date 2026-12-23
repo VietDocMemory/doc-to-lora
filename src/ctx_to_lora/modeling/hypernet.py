@@ -692,6 +692,7 @@ class ModulatedPretrainedModel(nn.Module):
         n_queries: Integer[Tensor, "n_ctx"] | None = None,
         return_generated_lora: bool | None = False,
         *model_inputs_args: Any,
+        lora_scaling_mode: str = "none",
         **model_inputs_kwargs: dict[str, Any],
     ) -> tuple | ModelOutput:
         """Forward pass of the modulated model."""
@@ -731,6 +732,7 @@ class ModulatedPretrainedModel(nn.Module):
             generated_loras = combine_lora(
                 generated_loras,
                 n_ctx_chunks,
+                lora_scaling_mode=lora_scaling_mode,
                 lora_bias=self.hypernet.get_head_bias()
                 if self.hypernet.config.use_bias
                 else None,
@@ -823,6 +825,7 @@ class ModulatedPretrainedModel(nn.Module):
         scalers: Float[Tensor, "n_ctx"] | None = None,
         bias_scaler: float | None = None,
         *model_inputs_args: Any,
+        lora_scaling_mode: str = "none",
         **model_inputs_kwargs: dict[str, Any],
     ):
         generated_loras = None
@@ -876,6 +879,7 @@ class ModulatedPretrainedModel(nn.Module):
                 else None,
                 scalers=scalers,
                 bias_scaler=bias_scaler,
+                lora_scaling_mode=lora_scaling_mode,
             )
 
             # apply lora hook to the base model

@@ -12,12 +12,27 @@ def compute_rank(n_lora, rank):
     return (n_lora + 1) * rank
 
 
+SCALING_MODES = ("none", "inv_sqrt", "inv_n", "thresh_sqrt", "thresh_linear")
+
+
+def chunk_scale(n_chunks, mode):
+    if mode not in SCALING_MODES:
+        raise ValueError(f"Invalid LoRA scaling mode: {mode}")
+    if mode == "none":
+        return None
+    scale = n_chunks.float().reciprocal()
+    if mode.startswith("thresh_"):
+        scale = (4 * scale).clamp(max=1)
+    return scale.sqrt() if mode.endswith("sqrt") else scale
+
+
 def combine_lora(
     generated_loras: dict[str, dict[str, Tensor]],
     n_chunks: Integer[Tensor, "n_ctx"],
     lora_bias: dict[str, dict[str, Tensor]] | None = None,
     scalers: Float[Tensor, "n_ctx"] | None = None,
     bias_scaler: float | None = None,
+    lora_scaling_mode: str = "none",
 ) -> dict[str, dict[str, Tensor]]:
     total_chunks = int(n_chunks.sum())
     if bias_scaler is None:
@@ -28,6 +43,9 @@ def combine_lora(
     base_rank = sampled_lora.shape[-2]
     device = sampled_lora.device
     dtype = sampled_lora.dtype
+    factor = chunk_scale(n_chunks, lora_scaling_mode)
+    if factor is not None:
+        factor = factor.to(device=device, dtype=dtype)[:, None, None, None]
     max_rank_needed = int(compute_rank(n_chunks.max(), base_rank))
 
     combined_loras: dict[str, dict[str, Tensor]] = {
@@ -73,6 +91,9 @@ def combine_lora(
                         bias_tensor * bias_scaler
                     )
 
+            # Scale the complete update, including the appended bias rank, once.
+            if matrix_key == "B" and factor is not None:
+                combined = combined * factor
             combined_loras[module_name][matrix_key] = combined
 
     return combined_loras

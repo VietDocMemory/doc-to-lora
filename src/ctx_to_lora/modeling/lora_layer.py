@@ -1,4 +1,6 @@
 from collections.abc import Iterable
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import partial
 from operator import attrgetter
 
@@ -9,6 +11,20 @@ from jaxtyping import Float, Integer
 from torch import Tensor
 
 from ctx_to_lora.utils import get_layers
+
+
+_rho = ContextVar("lora_rho", default=None)
+
+
+@contextmanager
+def measure_rho():
+    """Collect one ratio per projection at the final prompt token, excluding decode."""
+    values = []
+    token = _rho.set(values)
+    try:
+        yield values
+    finally:
+        _rho.reset(token)
 
 
 def lora_forward(
@@ -28,12 +44,18 @@ def lora_forward(
     # B: [n_ctx, d_out, r] -> [tot_q, d_out, r]
     B = B.repeat_interleave(n_qs, dim=0, output_size=tot_q)
 
-    base_out = torch.nn.Linear.forward(self, x, *args, **kwargs)
+    # Preserve the underlying projection's kernel (including bitsandbytes NF4).
+    base_out = self.base_layer(x, *args, **kwargs)
     x = x.to(A.dtype)
     delta_x = F.dropout(x, p=lora_dropout_p, training=self.training)
     delta_x = einsum(A, delta_x, "tot_q r d_in, tot_q s_len d_in -> tot_q s_len r")
     delta_x = einsum(B, delta_x, "tot_q r d_out, tot_q s_len r -> tot_q s_len d_out")
     delta_x = delta_x * scaling
+    values = _rho.get()
+    if values is not None and x.shape[1] > 1:
+        numerator = delta_x[:, -1].detach().float().norm()
+        denominator = base_out[:, -1].detach().float().norm()
+        values.append(numerator / denominator.clamp_min(1e-12))
     return (base_out + delta_x).to(base_out.dtype)
 
 
