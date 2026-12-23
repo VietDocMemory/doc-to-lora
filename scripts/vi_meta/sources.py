@@ -38,7 +38,7 @@ def adapt(source, r):
     else:
         keys = [wiki_group(r["title"], "vi")]
         if source == "viquad":
-            answer = "" if r["is_impossible"] else next(iter(r["answers"]["text"]), "")
+            answer = "" if r["is_impossible"] or not r["answers"] else next(iter(r["answers"]["text"]), "")
         else:
             answer = r["answer"]
     return text, keys, answer, [answer]

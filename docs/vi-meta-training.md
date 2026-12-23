@@ -1,0 +1,14 @@
+# VietDoc Meta-Training v1
+
+Tại thư mục gốc, đặt `PYTHONPATH=src`. CPU cần Python, PyArrow, huggingface-hub, Jinja2, Transformers, PyYAML và tokenizer Qwen đúng revision trong `configs/vi_meta_sources.json`. Chỉ tải tệp tokenizer nếu máy chưa có. Dùng môi trường riêng cho GPU theo dự án.
+
+```powershell
+$env:PYTHONPATH='src'
+python -m scripts.vi_meta.inventory --offline --run v2 --translation ../loogle-vi-work/loogle-vi
+python -m scripts.vi_meta.inventory --fetch --run v2 --translation ../loogle-vi-work/loogle-vi
+python -m scripts.vi_meta.prepare --run v2
+```
+
+`--fetch` chỉ cần khi thiếu dữ liệu nguồn. Kiểm tra `manifest.json` trong `data/raw_datasets/vi_meta/v2/`. 13 JSONL benchmark và 9 Parquet cũ cần khôi phục đúng bản theo `configs/vi_meta_local.json`. Giữ một bản sao ổn định của bốn JSONL dịch trước khi khóa nếu dịch còn chạy. Khi thay đổi đầu vào, tạo run mới. `provisional` chỉ có kiểm kê. `cpu_only` có `master.jsonl`, `reference/` (Parquet + ID theo hàng), `queue.jsonl`, `rejected.jsonl` và thống kê trong `report.json`. `shortfalls` ở đây so sánh mục tiêu với QA tham chiếu có sẵn; chưa tính teacher.
+
+Chỉ dùng cho nghiên cứu phi thương mại. Xem `research_basis` và thông tin giấy phép trong cấu hình, ghi công từng nguồn. ViQuAD được dùng đối chiếu pilot; chỉ thêm vào `research_basis` sau khi xác nhận điều kiện sử dụng. Wikipedia chọn tối đa 2.000 bài mỗi shard theo thứ tự dump, dài 900–10.000 ký tự. Hàng đợi cần xác nhận nguồn gốc trước khi sinh. Giữ URL và lịch sử tác giả. Không công bố lại dữ liệu hoặc checkpoint khi chưa kiểm tra quyền.
