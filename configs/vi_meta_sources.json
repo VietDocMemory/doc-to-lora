@@ -3,6 +3,12 @@
   "checkpoint": {"revision":"569517d9732195b2ff5be2e83f2f96b16a1a380b","sha256":"77168f748630990b2242f9f0ec7cbb0673dddfe0706cb4b2cf2b0dea2cb48bb0"},
   "models": {"Qwen/Qwen3-4B-Instruct-2507":"cdbee75f17c01a7cc42f958dc650907174af0554","google/gemma-3-12b-it":"96b6f1eccf38110c56df3a15bffe176da04bfd80"},
   "targets": {"general":45000,"viquad":20000,"vimqa":15000,"bid":4000,"wikiqa":3000,"reasoning":13000},
+  "research_basis": {
+    "vimqa": "Vietnamese multi-hop QA; CC BY-NC-SA 4.0; cite nguyenlab/vimqa, retain attribution and share-alike.",
+    "bid": "Vietnamese statutes; Apache 2.0; retain copyright, license and notices for ntphuc149/ViBidLQA.",
+    "wikiqa": "Source card explicitly lists Vietnamese QA research and model training; internal research only; cite HienNGuit/Domain-ViWikiQA.",
+    "wikipedia": "Vietnamese edition 20231101; retain article URL, version and contributor history; CC BY-SA 3.0. Review provenance before generation."
+  },
   "sources": {
     "loogle": {"repo":"bigai-nlco/LooGLE","revision":"4b50b4cb9333b48b3f7ddfd307c1d13369be5d1e","license":"CC-BY-SA-4.0","template":"data/{}.jsonl","counts":{"longdep_qa":1101,"shortdep_qa":1951,"shortdep_cloze":2880,"summarization":516}},
     "viquad": {"repo":"taidng/UIT-ViQuAD2.0","revision":"406f09a45cc106a8f7b7fd0c25078883fe58cb1f","license":"verify UIT terms","template":"data/{}-00000-of-00001.parquet","splits":["train","validation","test"]},
