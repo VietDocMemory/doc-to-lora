@@ -1,6 +1,6 @@
 # VietDoc Meta-Training v1 — continued meta-training tiếng Việt
 
-Trạng thái: phương án A đã chọn; đặc tả chờ duyệt. Các mốc, nguồn và thông số dưới đây là đề xuất triển khai.
+Trạng thái: phương án A và đặc tả đã được duyệt ngày 23/12/2026. Các mốc số lượng là mục tiêu cần kiểm chứng qua kiểm kê.
 
 ## Mục tiêu và lựa chọn
 
