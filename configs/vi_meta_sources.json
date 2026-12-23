@@ -1,0 +1,14 @@
+{
+  "pilot_sha256": "d8cd6dc01b8c41990954f3dae46a7ea49ff4c1d0f87cebb39a4711d8d848b440",
+  "checkpoint": {"revision":"569517d9732195b2ff5be2e83f2f96b16a1a380b","sha256":"77168f748630990b2242f9f0ec7cbb0673dddfe0706cb4b2cf2b0dea2cb48bb0"},
+  "models": {"Qwen/Qwen3-4B-Instruct-2507":"cdbee75f17c01a7cc42f958dc650907174af0554","google/gemma-3-12b-it":"96b6f1eccf38110c56df3a15bffe176da04bfd80"},
+  "targets": {"general":45000,"viquad":20000,"vimqa":15000,"bid":4000,"wikiqa":3000,"reasoning":13000},
+  "sources": {
+    "loogle": {"repo":"bigai-nlco/LooGLE","revision":"4b50b4cb9333b48b3f7ddfd307c1d13369be5d1e","license":"CC-BY-SA-4.0","template":"data/{}.jsonl","counts":{"longdep_qa":1101,"shortdep_qa":1951,"shortdep_cloze":2880,"summarization":516}},
+    "viquad": {"repo":"taidng/UIT-ViQuAD2.0","revision":"406f09a45cc106a8f7b7fd0c25078883fe58cb1f","license":"verify UIT terms","template":"data/{}-00000-of-00001.parquet","splits":["train","validation","test"]},
+    "vimqa": {"repo":"nguyenlab/vimqa","revision":"90a62d96d6577fab170198fd2706f31a50524cac","license":"CC-BY-NC-SA-4.0","template":"data/{}-00000-of-00001.parquet","splits":["train","validation","test"]},
+    "bid": {"repo":"ntphuc149/ViBidLQA","revision":"95dc5d6e4bd87a1592c078e37fd20a3d1f21d2eb","license":"Apache-2.0","template":"ViBiDLQA_{}.csv","splits":["train","test"]},
+    "wikiqa": {"repo":"HienNGuit/Domain-ViWikiQA","revision":"bf7019a49277d66a18a519675b8f256616739cc4","license":"verify custom terms","template":"{}.jsonl","splits":["train","val","test"]},
+    "wikipedia": {"repo":"wikimedia/wikipedia","revision":"b04c8d1ceb2f5cd4588862100d08de323dccfbaa","license":"CC-BY-SA-3.0 / GFDL","template":"20231101.vi/train-{}-of-00004.parquet","splits":["00000","00001","00002","00003"]}
+  }
+}

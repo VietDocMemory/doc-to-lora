@@ -1,0 +1,147 @@
+{
+  "legacy/ViLongMultiHop/test": {
+    "path": "data/raw_datasets/vi_data/ViLongMultiHop/test/data.parquet",
+    "revision": "ebab628",
+    "role": "reserved",
+    "sha256": "5946cac4acb84e373028c1a4ec4ff7941083ab5ebb1101330b37617662068bfb"
+  },
+  "legacy/ViLongSingleHop/test": {
+    "path": "data/raw_datasets/vi_data/ViLongSingleHop/test/data.parquet",
+    "revision": "ebab628",
+    "role": "reserved",
+    "sha256": "0e39a83c8d0a693f4f0df41212d5bdb28ccdab73cf046c197ddb089a34facd7c"
+  },
+  "legacy/ViProbe/train": {
+    "path": "data/raw_datasets/vi_data/ViProbe/train/data.parquet",
+    "revision": "ebab628",
+    "role": "seen",
+    "sha256": "8c22ed9af4e394e8548b1e56a30f54724ca7fbf44e7f134245d5605a0531aee7"
+  },
+  "legacy/ViProbe/validation": {
+    "path": "data/raw_datasets/vi_data/ViProbe/validation/data.parquet",
+    "revision": "ebab628",
+    "role": "reserved",
+    "sha256": "c78ce899d125302056fcca564f95ac282540eb6e45ca6e8d3bbc81d4febd558a"
+  },
+  "legacy/full/train": {
+    "path": "data/raw_datasets/vi_data/full/train/data.parquet",
+    "revision": "ebab628",
+    "role": "seen",
+    "sha256": "7e63d96420987f72344e6ff96c33a82c28fa406dc2d6225106c8df739d663447"
+  },
+  "legacy/full/validation": {
+    "path": "data/raw_datasets/vi_data/full/validation/data.parquet",
+    "revision": "ebab628",
+    "role": "reserved",
+    "sha256": "84d4f432ba488ec35ac5ee2e16c5b717e28aedf30fb7f928ca571666e3c76661"
+  },
+  "legacy/viquad_only/test": {
+    "path": "data/raw_datasets/vi_data/viquad_only/test/data.parquet",
+    "revision": "ebab628",
+    "role": "reserved",
+    "sha256": "33ad39f0f588dc1d50e167266403661b868a377114717723dea29af46496749d"
+  },
+  "legacy/viquad_only/train": {
+    "path": "data/raw_datasets/vi_data/viquad_only/train/data.parquet",
+    "revision": "ebab628",
+    "role": "pilot",
+    "sha256": "d8cd6dc01b8c41990954f3dae46a7ea49ff4c1d0f87cebb39a4711d8d848b440"
+  },
+  "legacy/viquad_only/validation": {
+    "path": "data/raw_datasets/vi_data/viquad_only/validation/data.parquet",
+    "revision": "ebab628",
+    "role": "reserved",
+    "sha256": "762bc542daa31d4173b376c76103b28f2d17e5d7192e251ae0197607947dfcb0"
+  },
+  "tier/endoc_medium/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/endoc_medium/test.jsonl",
+    "qa": 2000,
+    "revision": "6e35130",
+    "role": "reserved",
+    "sha256": "e4f78850d075f0481f38bea7cb66fe3997de0da7a28875fb1e4d42da1f62ce64"
+  },
+  "tier/endoc_medium/train": {
+    "path": "data/tiered_benchmarks/master_jsonl/endoc_medium/train.jsonl",
+    "qa": 15000,
+    "revision": "6e35130",
+    "role": "seen",
+    "sha256": "e728255cb69e95c760ac8abfed151ed483ddf6f180de7d2341cc1edcd8beb349"
+  },
+  "tier/endoc_medium/validation": {
+    "path": "data/tiered_benchmarks/master_jsonl/endoc_medium/validation.jsonl",
+    "qa": 1000,
+    "revision": "6e35130",
+    "role": "reserved",
+    "sha256": "d09a10d58dc41d36a279370a80465483ea92e8a8b12df6f03be50bf722aab946"
+  },
+  "tier/endoc_small/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/endoc_small/test.jsonl",
+    "qa": 500,
+    "revision": "6e35130",
+    "role": "reserved",
+    "sha256": "4c6cad57277d1dd9126bb1a99b2f8a5cb8ba469c0e35c47e349f7c0421fac803"
+  },
+  "tier/endoc_small/train": {
+    "path": "data/tiered_benchmarks/master_jsonl/endoc_small/train.jsonl",
+    "qa": 3000,
+    "revision": "6e35130",
+    "role": "seen",
+    "sha256": "73ae86658065aa7cac80a905175b4bc7884025bbdacb6af5236c9236be83e797"
+  },
+  "tier/endoc_tiny/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/endoc_tiny/test.jsonl",
+    "qa": 400,
+    "revision": "6e35130",
+    "role": "frozen",
+    "sha256": "e14d620376f848e05ee379eb51422d98c48c8c99b4860bdb425be2fa015b789a"
+  },
+  "tier/vietdoc_enterprise_stress/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_enterprise_stress/test.jsonl",
+    "qa": 931,
+    "revision": "6e35130",
+    "role": "frozen",
+    "sha256": "48fb346961f6a11fa850606432edc89ea46dd2658a193f1b74be3c1078c0e91f"
+  },
+  "tier/vietdoc_medium/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_medium/test.jsonl",
+    "qa": 2000,
+    "revision": "6e35130",
+    "role": "reserved",
+    "sha256": "32a4b2059024412db671d134c8c77594fae972223403bd7ff9121cbebc8d5621"
+  },
+  "tier/vietdoc_medium/train": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_medium/train.jsonl",
+    "qa": 15000,
+    "revision": "6e35130",
+    "role": "seen",
+    "sha256": "84ab0b7a2c1c51117cbc2f9d2c3854bbbb794498176779d51abc7819d52c37d1"
+  },
+  "tier/vietdoc_medium/validation": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_medium/validation.jsonl",
+    "qa": 1000,
+    "revision": "6e35130",
+    "role": "reserved",
+    "sha256": "2749f7dad166d4dbcdd0e520ced57cb6bc54ea5682ee98e917e651206aa1c063"
+  },
+  "tier/vietdoc_small/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_small/test.jsonl",
+    "qa": 500,
+    "revision": "6e35130",
+    "role": "reserved",
+    "sha256": "550521f8b8e6f0059b8989b48c57d69ebfb41e1cdc207302244f5e54bb8b4e16"
+  },
+  "tier/vietdoc_small/train": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_small/train.jsonl",
+    "qa": 3000,
+    "revision": "6e35130",
+    "role": "seen",
+    "sha256": "23351959c31a2321e32e78d140aa60dd2f85fe39e78bd7b330ac7dccd431e1e5"
+  },
+  "tier/vietdoc_tiny/test": {
+    "path": "data/tiered_benchmarks/master_jsonl/vietdoc_tiny/test.jsonl",
+    "qa": 447,
+    "revision": "6e35130",
+    "role": "frozen",
+    "sha256": "ab1bb409dbe334475aa788de0be8e8bc3a61e326616c454e1126cb3fe34d834f"
+  }
+}
