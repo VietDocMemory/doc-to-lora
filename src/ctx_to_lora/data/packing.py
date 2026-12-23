@@ -27,13 +27,6 @@ def pack_data_points_by_length(
     n = len(len_arr)
     assert len(ctx_len_arr) == n, "Length of ctx_len_arr must match length of lens"
 
-    if n == 1:
-        return (
-            [0]
-            if len_arr[0] <= max_packed_inp_len and ctx_len_arr[0] <= max_packed_ctx_len
-            else []
-        )
-
     # Create cumulative sum arrays for efficient range queries
     cumsum_inp_len = np.cumsum(len_arr)
     cumsum_ctx_len = np.cumsum(ctx_len_arr)

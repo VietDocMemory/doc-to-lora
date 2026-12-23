@@ -24,3 +24,11 @@ Trong thư mục run, lập `provenance.jsonl` gồm `id` từ queue, `native_vi
 Sau khi đã có QA tự sinh được duyệt, chạy `python -m scripts.vi_meta.distill --run v2 --mode sample`. Dùng quy trình duyệt trên cho `teacher/` theo từng nguồn, so đáp án teacher với dẫn chứng và đáp án gốc. Chỉ dùng `--mode expand --hourly <giá_mỗi_giờ>` sau khi đạt ngưỡng. Đáp án khác tham chiếu sau chuẩn hóa bị loại kể cả khi là cách diễn đạt tương đương; lưu ID để xem lại. Teacher nhận context, student chỉ nhận câu hỏi kèm chỉ dẫn và prefix đáp án. Giữ token kết thúc cùng phân phối dự đoán tương ứng. Không chuẩn hóa lại top 16.
 
 Parquet KL và báo cáo thực tế nằm trong `data/raw_datasets/self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_v2/`. So sánh `validation` với `reference_validation` để thấy độ bao phủ. QA tham chiếu dùng cho chấm điểm độc lập. Thiếu quota hoặc thiếu validation thì chưa sẵn sàng huấn luyện. Cache chứa tài liệu nên phải giữ cục bộ.
+
+## Kiểm tra trước huấn luyện
+
+`python -m scripts.vi_meta.preflight --run v2` liệt kê điều kiện còn thiếu. Mã thoát 2 biểu thị chưa đủ điều kiện. Sao chép checkpoint `namviet157/qwen-4b-d2l-vietnamese` theo revision đã khóa về `pilot/checkpoint-3000/pytorch_model.bin`. Kiểm tra checksum trước khi nạp. Bản mẫu `configs/qwen_4b_d2l_vi_meta.yaml` chưa chốt `max_steps`, không đưa trực tiếp cho trainer.
+
+Khi có GPU được phép và đã đạt quota, dùng `--steps 1` để xuất `data/raw_datasets/vi_meta/v2/train.yaml` cho chạy thử `train.py`. Xác nhận tương thích kiến trúc, loss hữu hạn, gradient ở hypernetwork, base và context encoder đóng băng, validation có target. Kiểm tra phân phối chunk thực, số token mỗi bước, chi phí và VRAM trước khi chốt `--steps N`. Khởi tạo optimizer mới. Không dùng bước thử để báo điểm.
+
+Đánh giá trên cùng tài liệu với Full Context, RAG, D2L và hybrid. Giữ cả checkpoint gốc 20000 và pilot 3000 làm đối chứng. Chỉ đánh giá LooGLE-VI đã hậu kiểm đủ ngữ cảnh, báo riêng độ bao phủ ShortDep/LongDep, độ dài, loại truy vấn, số đoạn dẫn chứng, điểm QA, độ trễ và chi phí. Không chọn cửa sổ theo đáp án, không chọn ngưỡng theo test. Tài liệu vượt 8 chunk cần quy trình đánh giá toàn văn riêng.

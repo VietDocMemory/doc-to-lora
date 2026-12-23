@@ -37,6 +37,18 @@ def flatten_if_not_packed(inp_list):
         [len(example["ctx_ids"]) for example in inp_list], dtype=torch.int32
     )
     packed_inputs = flattener(inp_list, return_tensors="pt")
+    # Validation stores one nested QA per row. The token flattener drops
+    # auxiliary columns, so preserve teacher rows in the same label order.
+    if any("logprobs_vals" in x or "logprobs_indices" in x for x in inp_list):
+        for key, dtype in (("logprobs_vals", torch.float32), ("logprobs_indices", torch.long)):
+            targets = []
+            for row in inp_list:
+                if key not in row or len(row[key]) != 1 or len(row[key][0]) != sum(
+                    label != -100 for label in row["labels"]
+                ):
+                    raise ValueError(f"Misaligned validation {key}")
+                targets.extend(row[key][0])
+            packed_inputs[key] = torch.tensor(targets, dtype=dtype).unsqueeze(0)
 
     packed_inputs["n_queries"] = n_queries
     packed_inputs["n_ctx_chunks"] = n_ctx_chunks
