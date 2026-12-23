@@ -7,6 +7,8 @@ import pytest
 def test_inventory_blocks_incomplete_snapshot(tmp_path):
     from scripts.vi_meta.inventory import snapshot
     config = json.loads(Path("configs/vi_meta_sources.json").read_text())
+    for meta in config["sources"].values():
+        meta["revision"] = "0" * 40  # empty snapshot independent of the real download cache
     m = snapshot(tmp_path, config, tmp_path / "unavailable")
     assert not m["ready"] and "pilot" in m["unverified"]
     assert "loogle/longdep_qa" in m["missing"]
