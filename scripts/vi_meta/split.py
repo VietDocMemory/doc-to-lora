@@ -123,7 +123,7 @@ def partition(rows, seed=42):
         roles[g].add(r["role"])
         if r["role"] != "candidate":
             result["protected"].append(r)
-        elif r["source_split"] != "train" or r["source"] not in {"viquad","vimqa","bid","wikiqa","wikipedia"}:
+        elif r["source_split"] != "train" or r["source"] not in {"viquad","vimqa","bid","wikiqa","wikipedia","fineweb"}:
             roles[g].add("reserved")
         elif r.get("reason") == "unresolved_origin":
             roles[g].add("reserved")

@@ -1,0 +1,30 @@
+{
+  "revision": "b927695154faa6cf1fce9692e0ca59e29db9e282",
+  "report_sha256": "9523cf1469cc6a459e71c76bebf0b64c690b9a0bf5dee9484f78e31bb9eaba3c",
+  "test_sha256": {
+    "endoc_medium": "02b1c6a7dac64ecadf66ab60a017a701f88e97c12dcf4ac37eae4d0b0daac07c",
+    "endoc_small": "ca7b87442b5efbcfe916e35944065df5f8098ec716e7a54e702581de6f5fae2d",
+    "endoc_tiny": "76f4eeb42ddd781ed0f496494bce60426b78b0509d0be1b11ef6123e20622939",
+    "vietdoc_enterprise_stress": "a5c883089c3b20100986ba8b2a4cfb7035fe0b96923df57cf14621792e8d6e80",
+    "vietdoc_medium": "72d3d9b4eeee8d090727f652ac6a288889989486bd970114a3bad1134bedbd7f",
+    "vietdoc_small": "b946d994dc85e5f0d54f0dcbd335cd6fb2b1a0b26127c8811e2e2b637eb64f2e",
+    "vietdoc_tiny": "b8ec1ef6fcead757479c842a8a4dfb5167b271163c0d9de72bfd923a75b0ab1c"
+  },
+  "checkpoint": {
+    "repo": "SakanaAI/doc-to-lora",
+    "path": "qwen_4b_d2l/checkpoint-20000/pytorch_model.bin",
+    "revision": "7514da3cf18439265aef805f2a00170199e44456",
+    "sha256": "6438b46c828dd3b5f88f21add0f7f5cacc7994d47bf15eda266786a506044591"
+  },
+  "models": {
+    "Qwen/Qwen3-4B-Instruct-2507": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "Qwen/Qwen3-14B": "40c069824f4251a91eefaf281ebe4c544efd3e18"
+  },
+  "generator": "Qwen/Qwen3-14B",
+  "levels": {
+    "smoke": {"contexts":100, "min_qa":500, "max_steps":20,
+              "master_sha256":"8b1e7355021d5c7a36622fcea59faee44b19ef89bba21f97464b0c10515d9c4b"},
+    "pilot": {"contexts":2000, "min_qa":10000},
+    "full": {"contexts":15000, "min_qa":100000}
+  }
+}

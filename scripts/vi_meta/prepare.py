@@ -13,6 +13,14 @@ PREFIX, SUFFIX = (CTX_AFFIXES[QWEN][k] for k in ("prefix", "suffix"))
 TEMPLATE = Path("chat_templates") / f"{QWEN}.jinja"
 
 
+def template_matches(path, expected):
+    """Allow the same template to move between Windows CPU and Linux GPU checkouts."""
+    from hashlib import sha256
+    text = path.read_text(encoding="utf8")
+    return any(sha256(text.replace("\n", ending).encode()).hexdigest() == expected
+               for ending in ("\n", "\r\n"))
+
+
 def tokenizer_for(config):
     from transformers import AutoTokenizer
     tk = AutoTokenizer.from_pretrained(QWEN, revision=config["models"][QWEN],
@@ -127,7 +135,7 @@ def checked_run(root):
     manifest = load(root/"manifest.json")
     if (not manifest["ready"] or not manifest.get("pilot_confirmed")
             or report["status"] != "cpu_only" or report["leaks"]
-            or report["manifest"] != digest(manifest) or report["template"] != checksum(TEMPLATE)
+            or report["manifest"] != digest(manifest) or not template_matches(TEMPLATE, report["template"])
             or any(checksum(root/k) != v for k,v in report["checksums"].items())):
         raise ValueError("CPU dataset not verified")
     return manifest["config"]

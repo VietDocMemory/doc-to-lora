@@ -19,6 +19,8 @@ def records(path):
 
 
 def adapt(source, r):
+    if source == "fineweb":
+        return r["text"], [r["url"]] if r.get("url") else [], "", []
     if source == "vimqa":
         parts = dict(zip(r["context"]["title"], r["context"]["sentences"], strict=True))
         facts = r["supporting_facts"]
@@ -82,13 +84,15 @@ def candidates(manifest):
                 keys.append(f'{manifest["config"]["sources"][src]["repo"]}:{split}:{r["id"]}')
             reason = ""
             question = r.get("question", "")
-            if src == "wikipedia":
+            if src in ("wikipedia", "fineweb"):
                 # Bound the CPU first pass independently for every dump shard.
-                if not 900 <= len(text) <= 10000 or not r["url"].startswith("https://vi.wikipedia.org/"):
+                if not 900 <= len(text) <= 10000 or not r.get("url"):
                     continue
-                if len(seen) >= 2000:
+                if src == "wikipedia" and not r["url"].startswith("https://vi.wikipedia.org/"):
+                    continue
+                if len(seen) >= (8000 if src == "fineweb" else 2000):
                     break
-                seen.add(r["id"])
+                seen.add(r.get("id") or r["url"])
                 kind = "reasoning" if int(digest(keys)[:4], 16) % 4 == 0 else "general"
                 split = "train"
             else:
@@ -99,6 +103,12 @@ def candidates(manifest):
                 reason = "unresolved_origin"
             if not manifest["config"]["research_basis"].get(src):
                 reason = "unverified_license"
+            if "generator" in manifest["config"]:
+                from .v4 import eligible
+                if not eligible(src, r):
+                    reason = "outside_scope"
+                if src in ("wikipedia", "fineweb"):
+                    kind = "single"
             yield dict(id=f"{name}:{n}", source=src, source_split=split, doc_keys=keys,
                        context=text, question=question, reference=answer, evidence=evidence,
                        role=role, reason=reason, kind=kind)

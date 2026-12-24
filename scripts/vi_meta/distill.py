@@ -28,8 +28,9 @@ def validate_targets(row, vocab_size, eos=None):
                     or any(type(i) is not int or not 0 <= i < vocab_size for i in idx)
                     or any(not math.isfinite(x) or x > 0 for x in vals)
                     or vals[idx.index(token)] < max(vals)-1e-5
-                    or sum(map(math.exp, vals)) > 1.0001
-                    or sum(map(math.exp, vals))+(vocab_size-16)*math.exp(min(vals)) < .9999):
+                    # Binary16 storage rounds log probabilities near log(1/16) by up to .001.
+                    or sum(map(math.exp, vals)) > 1.0011
+                    or sum(map(math.exp, vals))+(vocab_size-16)*math.exp(min(vals)) < .9989):
                 raise ValueError("Invalid top-16 log probabilities or token IDs")
 
 
@@ -52,19 +53,21 @@ def encode_pair(qa, backend, tokenizer):
     return item
 
 
-def teacher_backend(revision):
+def teacher_backend(revision, max_tokens=256):
     from vllm import LLM, SamplingParams
     model = LLM(model=QWEN, revision=revision, tokenizer_revision=revision,
                 generation_config="vllm", seed=42)
-    params = SamplingParams(temperature=0, logprobs=16, max_tokens=256, seed=42)
+    params = SamplingParams(temperature=0, logprobs=16, max_tokens=max_tokens, seed=42)
 
     def answer(ids):
         result = model.generate([{"prompt_token_ids":ids}], params, use_tqdm=False)[0].outputs[0]
+        if result.finish_reason != "stop" or not result.logprobs:
+            return [], []
         return list(result.token_ids), [{k:v.logprob for k,v in step.items()} for step in result.logprobs]
     return answer
 
 
-def publish(items, output, targets, vocab_size, eos=None):
+def publish(items, output, targets, vocab_size, eos=None, *, compact=False, minimum=None):
     counts, val, hashes, mapping = Counter(), 0, {}, {}
     pending = {"train": {}, "validation": {}}
     rejected = []
@@ -75,7 +78,19 @@ def publish(items, output, targets, vocab_size, eos=None):
             return
         rel = f"{split}/part-{len(mapping):05d}.parquet"
         mapping[rel] = [ids for _,ids in batch.values()]
-        parquet(output/rel, [data for data,_ in batch.values()])
+        rows = [data for data,_ in batch.values()]
+        schema = None
+        if compact:
+            import pyarrow as pa
+            seq = pa.list_
+            schema = pa.schema([("ctx_ids", seq(pa.int32())), ("input_ids", seq(seq(pa.int32()))),
+                                ("response_start_end", seq(seq(pa.int32()))),
+                                ("logprobs_vals", seq(seq(seq(pa.float16())))),
+                                ("logprobs_indices", seq(seq(seq(pa.int32()))))])
+            rows = pa.Table.from_pylist(rows).cast(schema).to_pylist()
+            for data in rows:
+                validate_targets(data, vocab_size, eos)
+        parquet(output/rel, rows, schema)
         hashes[rel] = checksum(output/rel)
         batch.clear()
 
@@ -89,7 +104,7 @@ def publish(items, output, targets, vocab_size, eos=None):
             rejected.append(i)
             continue
         if split == "train":
-            if counts[src] >= targets[src]:
+            if minimum is None and counts[src] >= targets[src]:
                 continue
             counts[src] += 1
         else:
@@ -108,17 +123,22 @@ def publish(items, output, targets, vocab_size, eos=None):
             flush(split)
     for split in pending:
         flush(split)
-    gaps = {k:n-counts[k] for k,n in targets.items()}
+    gaps = {k:max(0,n-counts[k]) for k,n in targets.items()}
+    enough = not any(gaps.values()) if minimum is None else sum(counts.values()) >= minimum
     save(output/"ids.json", mapping)
     save(output/"rejected.json", rejected)
     return dict(approved_train=sum(counts.values()), sources=counts, validation=val,
-                shortfalls=gaps, checksums=hashes, ready=val > 0 and not any(gaps.values()))
+                shortfalls=gaps, checksums=hashes, ready=val > 0 and enough)
 
 
 def input_rows(run):
     from .generate import MODEL, inputs
+    from .smoke import RUN, verify
+    if run.name == RUN:
+        verify(run)
+        return list(read_rows(run/"master.jsonl"))
     config = checked_run(run)
-    _, sig = inputs(run,config["models"][MODEL])
+    _, sig = inputs(run,config["models"][config.get("generator", MODEL)])
     root = run/"questions"
     receipt = load(root/"approval.json")
     path = root/"accepted.jsonl"
@@ -134,15 +154,41 @@ def input_rows(run):
     return sorted(rows, key=lambda r: (digest([42,r["context"]]), r["id"]))
 
 
-def evaluated(rows, backend, tk, root, sig):
+def reviewed_targets(root, sig, sample):
+    path = root/"sample_targets.jsonl"
+    if not cached(path, sig):
+        raise ValueError("Missing or changed teacher targets")
+    expected = {r["id"]:r for r in sample}
+    result = {}
+    for row in read_rows(path):
+        i = row["id"]
+        if i not in expected or i in result or (
+                ("data" in row or row["accepted"]) and
+                digest(row.get("data")) != expected[i].get("teacher_hash")):
+            raise ValueError("Reviewed teacher targets changed")
+        result[i] = row
+    if result.keys() != expected.keys():
+        raise ValueError("Incomplete teacher targets")
+    return result
+
+
+def evaluated(rows, backend, tk, root, sig, reviewed=None):
+    reviewed = reviewed or {}
     it = iter(rows)
     while batch := list(islice(it,64)):
-        key = digest([sig,batch])
+        key = digest([sig,batch,[r["id"] for r in batch if r["id"] in reviewed]])
         path = root/"cache"/f"{key}.jsonl"
         if not cached(path, key):
             records = []
             for qa in batch:
-                data = encode_pair(qa,backend,tk)
+                if qa["id"] in reviewed:
+                    records.append(reviewed[qa["id"]])
+                    continue
+                try:
+                    data = encode_pair(qa,backend,tk)
+                except ValueError as exc:
+                    records.append(dict(qa, accepted=False, teacher_answer="", error=str(exc)))
+                    continue
                 start, end = data["response_start_end"][0]
                 answer = tk.decode(data["input_ids"][0][start:end-1],skip_special_tokens=True).strip()
                 ok = bool(answer) and normalized(answer) == normalized(qa["reference"])
@@ -152,31 +198,39 @@ def evaluated(rows, backend, tk, root, sig):
 
 
 def distill(run, mode, backend=None, hourly=0):
-    config = checked_run(run)
+    from .smoke import RUN, verify
+    config = verify(run) if run.name == RUN else checked_run(run)
     rows = input_rows(run)
     root = run/"teacher"
+    output = RAW/"self_gen"/QWEN/f"vi_meta_{run.name}"
+    if (output/"report.json").exists():
+        raise ValueError("Frozen output; use a new run")
+    reviewed = {}
     sig = digest([checksum(Path(__file__)),checksum(run/"report.json"),digest(rows)])
     if mode == "sample":
         rows = review_batch(rows, "teacher", sig)
     elif mode == "expand":
         rejected = authorize(root, sig, config["targets"], hourly)
+        reviewed = reviewed_targets(root, sig, read_rows(root/"sample.jsonl"))
     else:
         raise ValueError(mode)
     if not rows:
         raise ValueError("Empty teacher input")
     tk = tokenizer_for(config)
     start = monotonic()
-    results = evaluated(rows, backend or teacher_backend(config["models"][QWEN]),tk,root,sig)
+    v4 = "generator" in config
+    results = evaluated(rows, backend or teacher_backend(config["models"][QWEN], 128 if v4 else 256),
+                        tk, root, sig, reviewed)
     if mode == "sample":
-        samples = [{k:v for k,v in r.items() if k != "data"} for r in results]
+        samples_with_data = list(results)
+        write_shard(root/"sample_targets.jsonl", samples_with_data, sig)
+        samples = [{k:v for k,v in r.items() if k != "data"} for r in samples_with_data]
         issue(root, samples, "teacher", sig, monotonic()-start)
         return dict(samples=len(samples), matches=sum(r["accepted"] for r in samples))
-    output = RAW/"self_gen"/QWEN/f"vi_meta_{run.name}"
-    if (output/"report.json").exists():
-        raise ValueError("Frozen output; use a new run")
     items = (dict(r,accepted=r["accepted"] and r["id"] not in rejected)
              for r in verify_reviewed(root,results))
-    report = publish(items,output,config["targets"],len(tk),tk.eos_token_id)
+    minimum = config["levels"][run.name.removeprefix("v4_")]["min_qa"] if v4 else None
+    report = publish(items,output,config["targets"],len(tk),tk.eos_token_id,compact=v4,minimum=minimum)
     report.update(signature=sig, decisions=checksum(root/"decisions.jsonl"),
                   reference_validation=sum(r["split"] == "validation" for r in rows))
     save(output/"report.json", report)

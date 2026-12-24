@@ -61,14 +61,25 @@ def inspect_data(cfg, tokenizer):
 
 
 def preflight(run, config, steps=None):
-    cfg = yaml.safe_load(config.read_text(encoding="utf8"))
-    pinned = load(CONFIG)
+    from .smoke import RUN, settings, training_config, verify
+    smoke = run.name == RUN
+    level = run.name.removeprefix("v4_")
+    expanded = run.name in {"v4_pilot","v4_full"}
+    # Only invalidate generated v4 configs; keep the last file for diagnostics.
+    if (smoke or expanded) and (run/"train.yaml").is_file():
+        (run/"train.yaml").replace(run/"train.yaml.previous")
+    if expanded:
+        from . import v4
+        cfg, pinned = v4.training_config(level), v4.config(level)
+    else:
+        cfg = training_config() if smoke else yaml.safe_load(config.read_text(encoding="utf8"))
+        pinned = settings() if smoke else load(CONFIG)
     blockers = []
     stats = dict(packed_qa=None, chunk_histogram={}, token_counts={})
-    if not steps or steps < 1:
+    if not steps or steps < 1 or (smoke and steps > pinned["levels"]["smoke"]["max_steps"]):
         blockers.append("steps")
     try:
-        if checked_run(run) != pinned:
+        if (verify(run) if smoke else checked_run(run)) != pinned:
             blockers.append("revision")
     except (OSError, ValueError, KeyError):
         blockers.append("cpu_snapshot")
@@ -92,12 +103,21 @@ def preflight(run, config, steps=None):
                           digest(input_rows(run))])
             if report["signature"] != sig or report["decisions"] != checksum(run/"teacher/decisions.jsonl"):
                 blockers.append("stale_review")
+            if smoke or expanded:
+                from .review import authorize
+                authorize(run/"teacher", sig, pinned["targets"], None)
         except (OSError, ValueError, KeyError):
             blockers.append("unreviewed")
         actual = {p.relative_to(output).as_posix():checksum(p) for p in output.glob("*/*.parquet")}
         if actual != report["checksums"] or not any(p.startswith("validation/") for p in actual):
             blockers.append("teacher_files")
-        if not report["ready"] or report["sources"] != pinned["targets"]:
+        if smoke or expanded:
+            sufficient = (report["approved_train"] >= pinned["levels"][level]["min_qa"]
+                          and report["validation"] >= (500 if expanded else 1)
+                          and set(report["sources"]) <= pinned["targets"].keys())
+        else:
+            sufficient = report["sources"] == pinned["targets"]
+        if not report["ready"] or not sufficient:
             blockers.append("quota")
         if not set(blockers) - {"checkpoint","steps"}:
             stats.update(inspect_data(cfg,tokenizer_for(pinned)))

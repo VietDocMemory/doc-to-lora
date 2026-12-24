@@ -44,7 +44,8 @@ def test_eval_preserves_targets(lens):
     assert batch["logprobs_vals"].shape == batch["logprobs_indices"].shape == (1,sum(lens),16)
 
 
-def test_packed_targets(tmp_path, monkeypatch):
+@pytest.mark.parametrize("compact", [False, True])
+def test_packed_targets(tmp_path, monkeypatch, compact):
     from ctx_to_lora.data import processing
     from scripts.vi_meta.prepare import PREFIX, SUFFIX, parquet, QWEN
     from scripts.vi_meta.preflight import inspect_data
@@ -62,7 +63,12 @@ def test_packed_targets(tmp_path, monkeypatch):
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf8"))
     for split in ("train","validation"):
         path = cfg["train_ds_names" if split=="train" else "val_ds_names"][0]
-        parquet(Path("data/raw_datasets")/path.replace("*","one"), [row])
+        if compact:
+            from scripts.vi_meta.distill import publish
+            publish([dict(id=split, split=split, accepted=True, source="bid", data=row)],
+                    (Path("data/raw_datasets")/path).parent.parent, {"bid":1}, 128, compact=True)
+        else:
+            parquet(Path("data/raw_datasets")/path.replace("*","one"), [row])
     class Tokenizer:
         name_or_path = QWEN
         eos_token_id = 15
