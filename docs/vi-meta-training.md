@@ -28,6 +28,29 @@ Chỉ dùng cho nghiên cứu phi thương mại. Xem `research_basis` và thôn
 
 Đối chiếu pilot: [cấu hình](../configs/qwen_4b_d2l_vi_viquad_pilot.yaml) ghi `vi_data/viquad_only/train/data.parquet`; bản cục bộ khớp SHA-256 của [VietDoc tại ebab628](https://huggingface.co/datasets/namviet157/VietDoc/tree/ebab628e56ed1f1291ff1bf51513abcfa0b7bb4a/vi_data/viquad_only/train). [Trainer state](https://huggingface.co/namviet157/qwen-4b-d2l-vietnamese/blob/569517d9732195b2ff5be2e83f2f96b16a1a380b/pilot/checkpoint-3000/trainer_state.json) xác nhận `global_step=3000`; tệp này không chứng minh từng ID đã được lấy mẫu. Vì vậy giữ toàn bộ ViQuAD train ngoài validation.
 
+### Kết quả chuẩn bị CPU `v3`
+
+Đã kiểm tra 45 tệp đầu vào, ánh xạ 673 QA LooGLE trong EnDoc và giữ riêng toàn bộ 772 tài liệu LooGLE gốc. Hai lượt dựng độc lập cho cùng báo cáo và SHA-256 của cả sáu tệp đầu ra. Đọc lại Parquet và đối chiếu từng QA với JSONL: train và validation không chung nhóm hoặc ngữ cảnh chuẩn hóa. Có 23 QA Domain-ViWikiQA train và 2 bài trong hàng đợi cùng nhóm với dữ liệu pilot; validation không có nhóm như vậy.
+
+| Phần dữ liệu | QA | Ngữ cảnh | Nhóm | Token ngữ cảnh định dạng theo Qwen |
+|---|---:|---:|---:|---:|
+| Train cục bộ | 1.437 | 659 | 51 | 348.504 |
+| Validation cục bộ | 529 | 224 | 125 | 80.952 |
+| Chờ kiểm tra nguồn Wikipedia | 0 | 7.737 | 7.415 | 8.015.731 |
+
+Token được cộng theo từng QA trước khi gom, hoặc theo từng bài trong hàng đợi. Trong 7.737 bài, 5.796 dự kiến dùng cho câu hỏi thông thường và 1.941 cho suy luận. Có 17 bài cần tối thiểu 8 chunk. Phân bố này chưa phản ánh tập huấn luyện: 1.435/1.437 QA train hiện có vừa một chunk.
+
+| Nguồn | Train tham chiếu | Validation tham chiếu | Còn thiếu so với mục tiêu train, trước teacher |
+|---|---:|---:|---:|
+| ViBidLQA | 905 | 381 | 3.095 |
+| VIMQA | 22 | 0 | 14.978 |
+| Domain-ViWikiQA | 510 | 148 | 2.490 |
+| ViQuAD2.0 | 0 | 0 | 20.000 |
+| Tự sinh thông thường | 0 | 0 | 45.000 |
+| Tự sinh suy luận | 0 | 0 | 13.000 |
+
+Trong 46.164 ứng viên bị loại, 32.901 liên hệ với các nhóm giữ riêng, 12.737 chưa xác minh giấy phép, 499 thiếu bằng chứng, 15 trùng và 12 vượt ngân sách token. Mỗi ứng viên chỉ tính một lý do. Riêng VIMQA có 7.520 QA liên hệ với nhóm giữ riêng và 499 QA còn lại thiếu bằng chứng hợp lệ. Cần bổ sung tài liệu độc lập cùng loại và xác nhận quyền dùng từng nguồn trước khi chốt lại chỉ tiêu. Chưa có số QA được teacher duyệt hoặc số QA sau packing.
+
 ## Sinh và duyệt (chỉ chạy GPU khi được phép)
 
 Trong thư mục run, lập `provenance.jsonl` gồm `id` từ queue, `native_vi: true`, `reviewer`, `basis` chỉ cho bài đã xác minh nguồn. Không tự động chấp nhận bài dịch. Kiểm tra quyền truy cập Gemma trước khi chạy `python -m scripts.vi_meta.generate --run v3 --mode sample`.
@@ -51,3 +74,5 @@ Khi có GPU được phép và đã đạt quota, dùng `--steps 1` để xuất
 ## Xuất phần tham chiếu có thể chia sẻ
 
 Đặt [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt) dưới tên `LICENSE-Apache-2.0.txt` trong thư mục run rồi chạy `python -m scripts.vi_meta.release --run v3`. Script chỉ ghi cục bộ vào `public/vi_data/vietdoc_meta_reference/`. Giữ thông tin tác giả, thay đổi và giấy phép ViBidLQA (Apache 2.0) và VIMQA (CC BY-NC-SA 4.0) trong thẻ dữ liệu. Bản công khai không chứa QA Domain-ViWikiQA, ViQuAD, tài liệu chờ xác minh, log-xác suất hay nội dung LooGLE. Không dùng trực tiếp cho `use_kl_loss: true`.
+
+Cấu hình `vietdoc_meta_reference` có 927 QA train (161 dòng Parquet) và 381 QA validation (381 dòng). Validation công khai chỉ gồm ViBidLQA. Trong 927 QA train, 926 vừa một chunk; cần dùng benchmark tài liệu dài riêng để đánh giá bộ nhớ hybrid. Script tạo `provenance.json` theo đúng thứ tự dòng và câu hỏi trong mỗi split, gồm nguồn, ID dòng gốc đánh số từ 0, mã băm nhóm và liên kết các bài Wikipedia hỗ trợ đối với VIMQA.

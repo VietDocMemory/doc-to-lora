@@ -1,6 +1,28 @@
 import pytest
 
 
+def test_provenance_regroups_interleaved_qa_without_private_sources(tmp_path):
+    from scripts.vi_meta.inventory import atomic, checksum
+    from scripts.vi_meta.release import provenance
+    path = tmp_path / "train.jsonl"
+    atomic(path, [{"supporting_facts": {"title": ["A B", "A B", "C"]}}])
+    files = {"vimqa/train": {"path": str(path), "sha256": checksum(path)}}
+    rows = [dict(id=f"{src}/train:{n}", source=src, context=text, group_id=text, split=split)
+            for src,n,text,split in [
+                ("bid",0,"abc","train"), ("vimqa",0,"def","train"),
+                ("wikiqa",0,"ghi","train"), ("bid",1,"abc","train"),
+                ("bid",2,"xyz","validation"), ("bid",3,"xyz","validation")]]
+    result = provenance(rows, files)
+    assert [[r["qa_id"] for r in group] for group in result["train"]] == [
+        ["bid/train:0", "bid/train:1"], ["vimqa/train:0"]]
+    assert result["train"][1][0]["articles"] == [
+        "https://vi.wikipedia.org/wiki/A_B", "https://vi.wikipedia.org/wiki/C"]
+    assert [len(g) for g in result["validation"]] == [1,1]
+    atomic(path, [])
+    with pytest.raises(ValueError, match="Snapshot changed"):
+        provenance(rows, files)
+
+
 def test_release_only_cleared_qa():
     from scripts.vi_meta.release import reference
     def qa(src,split,q):

@@ -42,3 +42,4 @@ eval_results/
 /qwen_4b_d2l/
 /raw_data/
 /.vast-launch.lock
+.venv-meta/

@@ -1,14 +1,18 @@
 """Stage the redistributable reference subset locally. Never upload automatically."""
 import argparse
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
+from urllib.parse import quote
 
 from scripts.prepare_vi_datasets import normalized
 from .inventory import CONFIG, checksum, load, read_rows, run_dir, save
 from .prepare import checked_run, parquet
+from .sources import records
 
 NAME = "vietdoc_meta_reference"
+PUBLIC_SOURCES = {"bid", "vimqa"}
 APACHE = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 
 
@@ -27,7 +31,7 @@ def reference(rows):
         if pair in pairs:
             raise ValueError("Duplicate reference")
         pairs.add(pair)
-        if src not in {"bid","vimqa"}:
+        if src not in PUBLIC_SOURCES:
             continue
         key = text if split == "train" else r["id"]
         item = grouped[split].setdefault(key,dict(context=text,prompts=[],responses=[]))
@@ -35,6 +39,31 @@ def reference(rows):
         item["responses"].append(r["reference"])
         counts[split][src] += 1
     return {k:list(v.values()) for k,v in grouped.items()}, counts
+
+
+def provenance(rows, files):
+    """Match the reference Parquet row and prompt order, retaining article credit."""
+    snapshot = files["vimqa/train"]
+    if checksum(snapshot["path"]) != snapshot["sha256"]:
+        raise ValueError("Snapshot changed: vimqa/train")
+    articles = {}
+    for index, raw in enumerate(records(snapshot["path"])):
+        titles = dict.fromkeys(raw["supporting_facts"]["title"])
+        articles[f"vimqa/train:{index}"] = [
+            "https://vi.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="")
+            for title in titles
+        ]
+    grouped = {"train": {}, "validation": {}}
+    for row in rows:
+        if row["source"] not in PUBLIC_SOURCES:
+            continue
+        entry = dict(source=row["source"], qa_id=row["id"],
+                     group=sha256(row["group_id"].encode()).hexdigest())
+        if row["source"] == "vimqa":
+            entry["articles"] = articles[row["id"]]
+        key = row["context"] if row["split"] == "train" else row["id"]
+        grouped[row["split"]].setdefault(key, []).append(entry)
+    return {split: list(groups.values()) for split, groups in grouped.items()}
 
 
 def stage(root: Path):
@@ -45,7 +74,9 @@ def stage(root: Path):
     if checksum(license_file) != APACHE:
         raise ValueError("Apache License 2.0 text missing or changed")
     base = root/"public"/"vi_data"/NAME
-    rows, counts = reference(read_rows(root/"master.jsonl"))
+    master = list(read_rows(root/"master.jsonl"))
+    rows, counts = reference(master)
+    credits = provenance(master, load(root/"manifest.json")["files"])
     files = {}
     for split, data in rows.items():
         if not data:
@@ -54,6 +85,8 @@ def stage(root: Path):
         parquet(path,data)
         files[path.name] = checksum(path)
     copyfile(license_file, base/license_file.name)
+    save(base/"provenance.json", credits)
+    files["provenance.json"] = checksum(base/"provenance.json")
     local = load(root/"report.json")
     summary = dict(status="cpu_reference_only", released_qa=counts, checksums=files,
                    released_rows={k:len(v) for k,v in rows.items()},
