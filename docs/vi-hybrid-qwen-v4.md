@@ -2,7 +2,7 @@
 
 **Đề tài:** Xây dựng mô hình bộ nhớ hybrid thích nghi theo truy vấn cho hỏi đáp ngữ cảnh rộng trên tài liệu dài tiếng Việt.
 
-**Ngày:** 24/12/2026 · **Phạm vi:** single-hop và wide-context QA · **Trạng thái:** Đã chuẩn bị dữ liệu smoke D2L trên CPU. Chưa sinh teacher thật hoặc huấn luyện.
+**Ngày:** 24/12/2026 · **Phạm vi:** single-hop và wide-context QA · **Trạng thái:** Đã chạy 50 mẫu teacher thật, 47 hoàn chỉnh, 2 khớp chính xác. Tạm dừng trước mở rộng và huấn luyện.
 
 **Quyết định chính:** Tiếp tục huấn luyện hypernetwork Doc-to-LoRA từ checkpoint Qwen của SakanaAI để tạo **ViD2L**. Sau đó xây dựng **ViHybrid**, hệ thống chọn giữa LoRA, truy xuất văn bản và kết hợp cả hai cho từng câu hỏi.
 
@@ -285,6 +285,7 @@ Giữ cùng backbone, điều kiện giải mã, câu hỏi, tài liệu và quy
 
 ### 4 — Sinh và duyệt câu hỏi
 
+- [x] Chạy thử riêng Qwen3-14B-AWQ 4-bit trên RTX 3060, hai lượt 5 + 5; kiểm tra tiêu chí trên Wikipedia. Xem [báo cáo chẩn đoán](vi-d2l-smoke.md). Chưa duyệt mở rộng.
 - [ ] Khi được phép dùng GPU, sinh mẫu Qwen3-14B theo hai lượt 5 + 5.
 - [ ] Kiểm tra `questions/sample.jsonl`; ghi `id`, `signature`, `reviewer`, `ok`, `leak` và lý do khi loại.
 - [ ] Duyệt tối đa 50 câu mỗi nhóm; từng nhóm đạt ≥95% và không rò rỉ. Nếu trượt, sửa nguồn hoặc prompt rồi sinh mẫu mới.
@@ -292,6 +293,7 @@ Giữ cùng backbone, điều kiện giải mã, câu hỏi, tài liệu và quy
 
 ### 5 — Teacher distillation
 
+- [x] Kiểm tra tạm 47 phản hồi ViBidLQA có EOS qua Parquet và loader thật (1.704 vị trí); đối chiếu công thức loss với logits đồng đều.
 - [ ] Sinh mẫu bằng Qwen3-4B đóng băng; duyệt riêng từng nguồn theo cùng ngưỡng ≥95%, không rò rỉ.
 - [ ] Kiểm tra đáp án, số liệu, từ chối, câu khác cách diễn đạt và căn cứ trực tiếp.
 - [ ] Kiểm tra `ctx_ids`, biên response, EOS, Top-16, kiểu dữ liệu, token ID và giá trị hữu hạn.

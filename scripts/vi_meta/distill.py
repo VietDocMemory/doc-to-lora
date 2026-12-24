@@ -53,10 +53,18 @@ def encode_pair(qa, backend, tokenizer):
     return item
 
 
-def teacher_backend(revision, max_tokens=256):
+def teacher_options(run_name):
+    if run_name != "v4_smoke":
+        return {}
+    # The pinned smoke prompts fit in 604 tokens, leaving room for 128 generated tokens.
+    return dict(enforce_eager=True, max_model_len=1024, max_num_seqs=1,
+                max_num_batched_tokens=1024, gpu_memory_utilization=.84, swap_space=0)
+
+
+def teacher_backend(revision, max_tokens=256, *, run_name=None):
     from vllm import LLM, SamplingParams
     model = LLM(model=QWEN, revision=revision, tokenizer_revision=revision,
-                generation_config="vllm", seed=42)
+                generation_config="vllm", seed=42, **teacher_options(run_name))
     params = SamplingParams(temperature=0, logprobs=16, max_tokens=max_tokens, seed=42)
 
     def answer(ids):
@@ -219,7 +227,8 @@ def distill(run, mode, backend=None, hourly=0):
     tk = tokenizer_for(config)
     start = monotonic()
     v4 = "generator" in config
-    results = evaluated(rows, backend or teacher_backend(config["models"][QWEN], 128 if v4 else 256),
+    results = evaluated(rows, backend or teacher_backend(config["models"][QWEN], 128 if v4 else 256,
+                                                       run_name=run.name),
                         tk, root, sig, reviewed)
     if mode == "sample":
         samples_with_data = list(results)

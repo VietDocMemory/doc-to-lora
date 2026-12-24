@@ -1,6 +1,15 @@
 import pytest
 
 
+def test_only_smoke_limits_vllm_to_one_1024_token_request():
+    from scripts.vi_meta.distill import teacher_options
+    assert teacher_options("v4_smoke") == dict(
+        enforce_eager=True, max_model_len=1024, max_num_seqs=1,
+        max_num_batched_tokens=1024, gpu_memory_utilization=.84, swap_space=0)
+    for run in ("v3", "v4_pilot", "v4_full"):
+        assert teacher_options(run) == {}
+
+
 def test_expansion_reuses_reviewed_tensor_and_refuses_corruption(tmp_path):
     from scripts.vi_meta import distill
     from scripts.vi_meta.inventory import write_shard, digest
