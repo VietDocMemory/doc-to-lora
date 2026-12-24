@@ -33,10 +33,25 @@ def approved(sample, decisions, signature):
 
 
 def issue(root, rows, stage, signature, elapsed):
-    sample = review_batch(rows, stage, signature)
+    vote_signature = digest([signature,rows])
+    sample = review_batch(rows, stage, vote_signature)
     atomic(root/"sample.jsonl", sample)
     save(root/"batch.json", dict(signature=signature, digest=digest(sample),
-                                seconds=elapsed, n=len(rows)))
+                                vote_signature=vote_signature, seconds=elapsed, n=len(rows)))
+
+
+def verify_reviewed(root, rows):
+    """Match reviewed outputs, including hashes of teacher tensors, before export."""
+    sample = {r["id"]:r for r in read_rows(root/"sample.jsonl")}
+    for r in rows:
+        expected = sample.pop(r["id"],None)
+        if expected:
+            for k,v in expected.items():
+                if k not in {"bucket","signature"} and r.get(k) != v:
+                    raise ValueError(f"Reviewed output changed: {r['id']}")
+        yield r
+    if sample:
+        raise ValueError("Reviewed examples missing from expansion")
 
 
 def authorize(root, signature, targets, hourly):
@@ -44,12 +59,13 @@ def authorize(root, signature, targets, hourly):
     sample = list(read_rows(root/"sample.jsonl"))
     votes = list(read_rows(root/"decisions.jsonl"))
     if (record["signature"] != signature or record["digest"] != digest(sample)
-            or not approved(sample, votes, signature)):
+            or not approved(sample, votes, record["vote_signature"])):
         raise ValueError("Sample missing, stale, leaked or below 95%")
     rejected = {v["id"] for v in votes if not v["ok"]}
     totals = Counter(r["bucket"] for r in sample)
     passed = Counter(r["bucket"] for r in sample if r["id"] not in rejected)
     estimate = {k:ceil(targets[k]*n/passed[k]) for k,n in totals.items()}
     hours = sum(estimate.values()) * record["seconds"] / record["n"] / 3600
-    save(root/"estimate.json", dict(candidates=estimate, hours=hours, cost=hours*hourly))
+    if hourly is not None:
+        save(root/"estimate.json", dict(candidates=estimate, hours=hours, cost=hours*hourly))
     return rejected

@@ -52,3 +52,15 @@ def test_count_after_review(tmp_path):
     report = publish(items, tmp_path, {"bid":3}, 128)
     assert report["approved_train"] == 2 and report["validation"] == 1
     assert report["shortfalls"] == {"bid":1} and not report["ready"]
+
+
+@pytest.mark.parametrize("bad", ["eos","underflow","non_greedy","tail"])
+def test_impossible_teacher_distribution(bad):
+    from scripts.vi_meta.distill import validate_targets
+    row = target()
+    if bad == "eos": row["input_ids"][0][-1] = 4
+    if bad == "underflow": row["logprobs_vals"][0][0] = [-1000.]*16
+    if bad == "non_greedy": row["logprobs_vals"][0][0][2] = -4.
+    if bad == "tail": row["logprobs_vals"][0][0][-1] = -1000.
+    with pytest.raises(ValueError):
+        validate_targets(row, 128, eos=15)

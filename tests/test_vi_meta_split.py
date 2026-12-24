@@ -35,3 +35,41 @@ def test_unverified_source_and_original_test():
     out = partition([dict(row("a"), reason="license"), dict(row("b"), source_split="test"),
                      dict(row("c"), source="loogle")])
     assert not out["train"] and not out["validation"]
+
+
+def test_pilot_to_reserved_link_is_transitive():
+    from scripts.vi_meta.split import partition
+    common = " ".join(f"word{i}" for i in range(70))
+    out = partition([row("a","doc"),row("p","doc",role="pilot",text="abc "+common),
+                     row("z",role="reserved",text=common+" end")])
+    assert not out["train"] and out["rejected"][0]["id"] == "a"
+
+
+def test_endoc_train_maps_to_reserved_original(tmp_path):
+    from scripts.vi_meta.inventory import atomic, checksum
+    from scripts.vi_meta.sources import candidates
+    from scripts.tiered_sources import source_group
+    src = "bigai-nlco/LooGLE"
+    p = tmp_path/"train.jsonl"
+    atomic(p,[dict(source=src,doc_group_id=source_group(src,"42"),context="excerpt")])
+    rows = list(candidates(dict(ready=True,loogle_keys={"doc_id:42":"original"},
+        files={"tier/endoc_medium/train":dict(path=str(p),sha256=checksum(p),role="seen")})))
+    assert rows[0]["role"] == "reserved" and "original" in rows[0]["doc_keys"]
+
+
+def test_incomplete_bridge_quarantined():
+    from scripts.vi_meta.sources import adapt
+    r = dict(type="bridge",context=dict(title=["t"],sentences=[["a"]]),
+             supporting_facts=dict(title=["t"],sent_id=[0]),answer="a")
+    assert not adapt("vimqa",r)[3]
+
+
+def test_disk_index_preserves_shifted_windows_and_short_controls(tmp_path):
+    from scripts.vi_meta.split import passage_pairs
+    terms = [f"câu{i}" for i in range(70)]
+    docs = [" ".join(terms), "khác " + ", ".join(terms).upper(),
+            " ".join(terms[:69]), " ".join(terms[:45]), " ".join(terms[:44])]
+    assert set(passage_pairs(docs, set(), tmp_path)) == {(0,1)}
+    pairs = set(passage_pairs(docs, {3}, tmp_path))
+    # Adjacent links suffice: all four documents must form one component.
+    assert {(0,1),(1,2),(2,3)} <= pairs and all(4 not in pair for pair in pairs)

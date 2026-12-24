@@ -8,7 +8,7 @@ from time import monotonic
 from scripts.prepare_vi_datasets import normalized
 from .inventory import atomic, cached, checksum, digest, read_rows, run_dir, save, write_shard
 from .prepare import checked_run
-from .review import authorize, issue
+from .review import authorize, issue, verify_reviewed
 
 MODEL = "google/gemma-3-12b-it"
 PROMPT = """Viết 5 câu hỏi tiếng Việt khác nhau, rõ nghĩa và chỉ dựa vào tài liệu.
@@ -85,6 +85,22 @@ def gemma(revision):
     return ask
 
 
+def sample_ready(rows, remaining):
+    return all(sum(r["kind"] == k for r in rows) >= (50 if n else 1)
+               for k,n in remaining.items())
+
+
+def inputs(root, revision):
+    cleared = {r["id"] for r in read_rows(root/"provenance.jsonl")
+               if r.get("native_vi") is True and r.get("reviewer") and r.get("basis")}
+    queue = [r for r in read_rows(root/"queue.jsonl") if r["id"] in cleared]
+    if not cleared or len(queue) != len(cleared):
+        raise ValueError("Provide verified article IDs in provenance.jsonl")
+    sig = digest([revision, checksum(Path(__file__)), checksum(root/"report.json"),
+                  checksum(root/"provenance.jsonl"), PROMPT, RULES])
+    return queue, sig
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True)
@@ -94,27 +110,29 @@ def main():
     root = run_dir(args.run)
     config = checked_run(root)
     out = root/"questions"
-    cleared = {r["id"] for r in read_rows(root/"provenance.jsonl")
-               if r.get("native_vi") is True and r.get("reviewer") and r.get("basis")}
-    queue = [r for r in read_rows(root/"queue.jsonl") if r["id"] in cleared]
-    if not cleared or len(queue) != len(cleared):
-        raise ValueError("Provide verified article IDs in provenance.jsonl")
     revision = config["models"][MODEL]
-    sig = digest([revision, checksum(Path(__file__)), checksum(root/"report.json"), sorted(cleared)])
-    if args.mode == "sample":
-        queue = [r for kind in RULES for r in [q for q in queue if q["kind"] == kind][:12]]
-        excluded = set()
-    else:
+    queue, sig = inputs(root, revision)
+    if args.mode == "expand":
         excluded = authorize(out, sig, config["targets"], args.hourly)
     start = monotonic()
-    rows = generate(queue, gemma(revision), out/"shards", sig)
-    if {r["kind"] for r in rows} != {r["kind"] for r in queue}:
-        raise ValueError("Empty generation stratum")
+    backend = gemma(revision)
     if args.mode == "sample":
+        rows = []
+        for kind in sorted({r["kind"] for r in queue}):
+            docs = [r for r in queue if r["kind"] == kind]
+            for n,doc in enumerate(docs,1):
+                rows.extend(generate([doc], backend, out/"shards", sig))
+                if sample_ready(rows, {kind:len(docs)-n}):
+                    break
+            else:
+                raise ValueError(f"No eligible questions: {kind}")
         issue(out, rows, "questions", sig, monotonic()-start)
     else:
-        write_shard(out/"accepted.jsonl", [r for r in rows if r["id"] not in excluded], sig)
-        save(out/"approval.json", dict(signature=sig, decisions=checksum(out/"decisions.jsonl")))
+        rows = generate(queue, backend, out/"shards", sig)
+        accepted = [r for r in verify_reviewed(out,rows) if r["id"] not in excluded]
+        sha = write_shard(out/"accepted.jsonl", accepted, sig)
+        save(out/"approval.json", dict(signature=sig, decisions=checksum(out/"decisions.jsonl"),
+                                      sample=checksum(out/"sample.jsonl"), accepted=sha))
 
 
 if __name__ == "__main__":

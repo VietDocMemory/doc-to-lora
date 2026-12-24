@@ -10,9 +10,14 @@ from .inventory import CONFIG, QWEN, RAW, checksum, load, run_dir
 from .prepare import checked_run, tokenizer_for
 
 
+def schedule(cfg, steps):
+    return dict(cfg, max_steps=steps, eval_steps=min(steps,cfg["eval_steps"]))
+
+
 def inspect_data(cfg, tokenizer):
     from ctx_to_lora.data.collator import flatten_if_not_packed
     from ctx_to_lora.data.processing import get_tokenized_dataset, pack
+    from .distill import validate_targets
     random.seed(cfg["seed"])
     counts, hist = Counter(), Counter()
     largest = 0
@@ -21,6 +26,13 @@ def inspect_data(cfg, tokenizer):
             32768, tokenizer, 32768, tokenizer, 512, 25, cfg["num_chunk_probs"], 8, False, False,
             True, strict_ctx_chunk_len=True)
         for item in ds:
+            if split == "train":
+                inputs, labels = item["input_ids"], item["labels"]
+            else:
+                inputs, labels = [item["input_ids"]], [item["labels"]]
+            bounds = [[next(i for i,x in enumerate(seq) if x != -100),len(seq)] for seq in labels]
+            validate_targets(dict(item,input_ids=inputs,response_start_end=bounds),
+                             len(tokenizer),tokenizer.eos_token_id)
             sizes = [len(x) for x in item["ctx_ids"]]
             largest = max(largest, *sizes)
             if len(sizes) > 8 or largest > 512:
@@ -93,8 +105,7 @@ def preflight(run, config, steps=None):
             if stats["packed_qa"] != report["approved_train"] or stats["validation"] != report["validation"]:
                 blockers.append("packing")
     if not blockers:
-        cfg["max_steps"] = steps
-        (run/"train.yaml").write_text(yaml.safe_dump(cfg), encoding="utf8")
+        (run/"train.yaml").write_text(yaml.safe_dump(schedule(cfg, steps)), encoding="utf8")
     return dict(stats, ready=not blockers, blockers=blockers)
 
 

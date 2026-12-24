@@ -35,8 +35,8 @@ max_packed_ctx_len: 6144
 max_packed_inp_len: 6144
 max_qas_len: 6144
 max_qas_per_sample: 10
-train_ds_names: ["self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_v2/train/*.parquet"]
-val_ds_names: ["self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_v2/validation/*.parquet"]
+train_ds_names: ["self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_v3/train/*.parquet"]
+val_ds_names: ["self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_v3/validation/*.parquet"]
 max_val_samples_per_ds: null
 max_steps: null
 seed: 42

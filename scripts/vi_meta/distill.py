@@ -10,23 +10,26 @@ from scripts.prepare_vi_datasets import normalized
 from .inventory import (QWEN, RAW, cached, checksum, digest, load, read_rows,
                         run_dir, save, write_shard)
 from .prepare import checked_run, parquet, tokenizer_for, tokens
-from .review import authorize, issue, review_batch
+from .review import authorize, issue, review_batch, verify_reviewed
 
 INSTRUCTION = "Trả lời ngắn gọn bằng tiếng Việt. Chỉ đưa ra đáp án.\n"
 FIELDS = ("input_ids", "response_start_end", "logprobs_vals", "logprobs_indices")
 
 
-def validate_targets(row, vocab_size):
+def validate_targets(row, vocab_size, eos=None):
     if not row["ctx_ids"] or not row["input_ids"]:
         raise ValueError("Empty context or QA")
     for ids, (start,end), values, indices in zip(*(row[k] for k in FIELDS), strict=True):
-        if not 0 < start < end == len(ids) or end > 6144:
+        if (not 0 < start < end == len(ids) or end > 6144
+                or (eos is not None and (ids[-1] != eos or eos in ids[start:-1]))):
             raise ValueError("Invalid response bounds")
         for token, vals, idx in zip(ids[start:], values, indices, strict=True):
             if (len(vals) != 16 or len(idx) != 16 or len(set(idx)) != 16 or token not in idx
                     or any(type(i) is not int or not 0 <= i < vocab_size for i in idx)
                     or any(not math.isfinite(x) or x > 0 for x in vals)
-                    or sum(map(math.exp, vals)) > 1.0001):
+                    or vals[idx.index(token)] < max(vals)-1e-5
+                    or sum(map(math.exp, vals)) > 1.0001
+                    or sum(map(math.exp, vals))+(vocab_size-16)*math.exp(min(vals)) < .9999):
                 raise ValueError("Invalid top-16 log probabilities or token IDs")
 
 
@@ -45,7 +48,7 @@ def encode_pair(qa, backend, tokenizer):
     item = dict(ctx_ids=tokens(tokenizer,qa["context"]), input_ids=[student+answer],
                 response_start_end=[[len(student),len(student)+len(answer)]],
                 logprobs_vals=[values], logprobs_indices=[indices])
-    validate_targets(item, len(tokenizer))
+    validate_targets(item, len(tokenizer), tokenizer.eos_token_id)
     return item
 
 
@@ -61,7 +64,7 @@ def teacher_backend(revision):
     return answer
 
 
-def publish(items, output, targets, vocab_size):
+def publish(items, output, targets, vocab_size, eos=None):
     counts, val, hashes, mapping = Counter(), 0, {}, {}
     pending = {"train": {}, "validation": {}}
     rejected = []
@@ -92,7 +95,7 @@ def publish(items, output, targets, vocab_size):
         else:
             val += 1
         data = item["data"]
-        validate_targets(data, vocab_size)
+        validate_targets(data, vocab_size, eos)
         key = digest(data["ctx_ids"]) if split == "train" else i
         batch = pending[split]
         if key not in batch:
@@ -113,10 +116,16 @@ def publish(items, output, targets, vocab_size):
 
 
 def input_rows(run):
+    from .generate import MODEL, inputs
+    config = checked_run(run)
+    _, sig = inputs(run,config["models"][MODEL])
     root = run/"questions"
     receipt = load(root/"approval.json")
     path = root/"accepted.jsonl"
-    if not cached(path, receipt["signature"]) or receipt["decisions"] != checksum(root/"decisions.jsonl"):
+    authorize(root, sig, config["targets"], None)
+    if (receipt["signature"] != sig or not cached(path, sig)
+            or receipt["accepted"] != checksum(path) or receipt["sample"] != checksum(root/"sample.jsonl")
+            or receipt["decisions"] != checksum(root/"decisions.jsonl")):
         raise ValueError("Question approval changed")
     rows = list(read_rows(run/"master.jsonl")) + list(read_rows(path))
     pairs = {(normalized(r["context"]), normalized(r["question"])) for r in rows}
@@ -137,7 +146,7 @@ def evaluated(rows, backend, tk, root, sig):
                 start, end = data["response_start_end"][0]
                 answer = tk.decode(data["input_ids"][0][start:end-1],skip_special_tokens=True).strip()
                 ok = bool(answer) and normalized(answer) == normalized(qa["reference"])
-                records.append(dict(qa, data=data, teacher_answer=answer, accepted=ok))
+                records.append(dict(qa, data=data, teacher_hash=digest(data), teacher_answer=answer, accepted=ok))
             write_shard(path, records, key)
         yield from read_rows(path)
 
@@ -165,8 +174,9 @@ def distill(run, mode, backend=None, hourly=0):
     output = RAW/"self_gen"/QWEN/f"vi_meta_{run.name}"
     if (output/"report.json").exists():
         raise ValueError("Frozen output; use a new run")
-    items = (dict(r,accepted=r["accepted"] and r["id"] not in rejected) for r in results)
-    report = publish(items,output,config["targets"],len(tk))
+    items = (dict(r,accepted=r["accepted"] and r["id"] not in rejected)
+             for r in verify_reviewed(root,results))
+    report = publish(items,output,config["targets"],len(tk),tk.eos_token_id)
     report.update(signature=sig, decisions=checksum(root/"decisions.jsonl"),
                   reference_validation=sum(r["split"] == "validation" for r in rows))
     save(output/"report.json", report)

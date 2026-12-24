@@ -125,7 +125,8 @@ def prepare(manifest, output, tokenizer):
 def checked_run(root):
     report = load(root/"report.json")
     manifest = load(root/"manifest.json")
-    if (not manifest["ready"] or report["status"] != "cpu_only" or report["leaks"]
+    if (not manifest["ready"] or not manifest.get("pilot_confirmed")
+            or report["status"] != "cpu_only" or report["leaks"]
             or report["manifest"] != digest(manifest) or report["template"] != checksum(TEMPLATE)
             or any(checksum(root/k) != v for k,v in report["checksums"].items())):
         raise ValueError("CPU dataset not verified")

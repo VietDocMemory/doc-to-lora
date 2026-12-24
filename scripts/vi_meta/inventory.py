@@ -84,7 +84,13 @@ def aliases(originals, translations):
     return keys
 
 
+def pilot_evidence(state, config):
+    return (state.get("global_step") == state.get("max_steps") == config.get("max_steps") == 3000
+            and config.get("train_ds_names") == ["vi_data/viquad_only/train/data.parquet"])
+
+
 def snapshot(root, sources, translation, *, fetch=False):
+    import yaml
     from huggingface_hub import hf_hub_download
     files, missing, issues = {}, [], []
     locks = load(CONFIG.with_name("vi_meta_local.json"))
@@ -105,7 +111,17 @@ def snapshot(root, sources, translation, *, fetch=False):
             with path.open("rb") as f:
                 if sum(1 for _ in f) != item["qa"]:
                     issues.append(key)
-    if files.get("legacy/viquad_only/train", {}).get("sha256") != sources["pilot_sha256"]:
+    try:
+        state = Path(hf_hub_download("namviet157/qwen-4b-d2l-vietnamese",
+            "pilot/checkpoint-3000/trainer_state.json", revision=sources["checkpoint"]["revision"],
+            local_files_only=not fetch))
+        config = root/"configs/qwen_4b_d2l_vi_viquad_pilot.yaml"
+        confirmed = (config.is_file() and checksum(state) ==
+                     "6d3cd30a28d7a5af5b6a654f50fa9670cf414ac1b096c03f08d4012f116dc103"
+                     and pilot_evidence(load(state), yaml.safe_load(config.read_text(encoding="utf8"))))
+    except (OSError, RuntimeError):
+        confirmed = False
+    if not confirmed or files.get("legacy/viquad_only/train", {}).get("sha256") != sources["pilot_sha256"]:
         issues.append("pilot")
     for name, meta in sources["sources"].items():
         for split in meta.get("splits", meta.get("counts")):
@@ -147,7 +163,7 @@ def snapshot(root, sources, translation, *, fetch=False):
                 issues.append("loogle document count")
         except (KeyError, ValueError) as exc:
             issues.append(str(exc))
-    return dict(files=files, loogle_keys=keys, missing=missing, unverified=issues,
+    return dict(files=files, loogle_keys=keys, missing=missing, unverified=issues, pilot_confirmed=confirmed,
                 ready=not missing and not issues, config=sources)
 
 

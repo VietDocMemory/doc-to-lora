@@ -1,5 +1,4 @@
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -14,6 +13,15 @@ def test_config():
     assert sum(weights.values()) == 1 and weights[2] == .125 and not cfg["push_to_hub"]
     assert cfg["use_kl_loss"] and cfg["strict_ctx_chunk_len"]
     assert cfg["max_packed_ctx_len"] == cfg["max_packed_inp_len"] == 6144
+
+
+def test_smoke_runs_validation_without_wandb():
+    from scripts.vi_meta.preflight import schedule
+    from scripts.vi_meta.reporting import wandb_enabled
+    cfg = yaml.safe_load(CONFIG.read_text(encoding="utf8"))
+    assert schedule(cfg,1)["eval_steps"] == 1
+    assert not wandb_enabled(0,cfg["report_to"])
+    assert wandb_enabled(0, ["wandb"]) and not wandb_enabled(1, ["wandb"])
 
 
 def test_preflight_blocks_invalid_run(tmp_path):
@@ -50,12 +58,17 @@ def test_packed_targets(tmp_path, monkeypatch):
         monkeypatch.setattr(processing.Dataset, name, serial(getattr(processing.Dataset,name)))
     row = example(2)
     row.pop("labels")
-    row.update(ctx_ids=PREFIX+[10]*600+SUFFIX, input_ids=[row["input_ids"]], response_start_end=[[1,3]])
+    row.update(ctx_ids=PREFIX+[10]*600+SUFFIX, input_ids=[[42,2,15]], response_start_end=[[1,3]])
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf8"))
     for split in ("train","validation"):
         path = cfg["train_ds_names" if split=="train" else "val_ds_names"][0]
         parquet(Path("data/raw_datasets")/path.replace("*","one"), [row])
-    result = inspect_data(cfg, SimpleNamespace(name_or_path=QWEN))
+    class Tokenizer:
+        name_or_path = QWEN
+        eos_token_id = 15
+        def __len__(self):
+            return 128
+    result = inspect_data(cfg, Tokenizer())
     assert result["packed_qa"] == result["validation"] == 1
     assert result["labels"] == result["teacher_positions"] == 2
     assert 0 < result["max_chunk"] <= 512

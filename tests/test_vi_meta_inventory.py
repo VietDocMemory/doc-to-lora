@@ -32,3 +32,9 @@ def test_shard_invalidated(tmp_path):
     assert cached(p, "first") and not cached(p, "other")
     p.write_bytes(b"partial")
     assert not cached(p, "first")
+
+
+def test_unverified_pilot_history():
+    from scripts.vi_meta.inventory import pilot_evidence
+    assert not pilot_evidence({"global_step":3000}, {"train_ds_names":["wrong"]})
+    assert not pilot_evidence({"global_step":2999}, {"train_ds_names":["vi_data/viquad_only/train/data.parquet"]})

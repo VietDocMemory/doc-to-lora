@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import wandb
+from scripts.vi_meta.reporting import wandb_enabled
 from datasets import disable_caching
 from dotenv import load_dotenv
 from peft import PeftModel
@@ -385,7 +386,7 @@ def main():
     # Permit a graph break there for the Vietnamese strict-packing configs.
     base_model.compile(fullgraph=not ctx_args.strict_ctx_chunk_len, mode="max-autotune")
 
-    if LOCAL_RANK == 0:
+    if wandb_enabled(LOCAL_RANK, training_args.report_to):
         wandb.init(
             project=os.getenv("WANDB_PROJECT"),
             name=run_name,
