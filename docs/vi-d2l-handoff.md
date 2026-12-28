@@ -26,8 +26,8 @@ Tài liệu này là điểm bắt đầu cho agent làm việc ở máy khác. 
 
 | Thành phần | Lựa chọn |
 |---|---|
-| Question Generator trong cấu hình production | `Qwen/Qwen3-14B` (bản chạy thử: Qwen3-14B-AWQ) |
-| Generator ưu tiên cho thử nghiệm tiếp theo | Gemma-4-12B-IT QAT Q4_0 của Google; mới chỉ là dữ liệu chẩn đoán |
+| Question Generator cho pilot/full mới | `google/gemma-4-12B-it` BF16, [cấu hình riêng](../configs/vi_meta_gemma4.json), dự kiến GPU thuê A100 80 GB |
+| Generator đối chứng | Gemma 4 QAT Q4_0 và Qwen3-14B-AWQ trên `wiki100_v4`; chưa có kết quả BF16 |
 | Teacher đóng băng | `Qwen/Qwen3-4B-Instruct-2507`, revision `cdbee75f17c01a7cc42f958dc650907174af0554` |
 | Student/backbone | Qwen3-4B-Instruct-2507 |
 | Hypernetwork | SakanaAI `qwen_4b_d2l/checkpoint-20000/pytorch_model.bin`, revision `7514da3cf18439265aef805f2a00170199e44456`, SHA-256 `6438b46c828dd3b5f88f21add0f7f5cacc7994d47bf15eda266786a506044591` |
@@ -50,7 +50,7 @@ Cùng 100 bài, cùng chỉ dẫn tiếng Việt, 2 lượt × tối đa 5 QA, n
 
 - Gemma 3 sau chuẩn hóa riêng dấu `?,`/`?;` lên 306 QA/64 bài; đây là chẩn đoán, không sửa bộ lọc production.
 - Gemma 4 có sản lượng tốt nhất nhưng rà soát AI 50 mẫu đối chiếu chỉ đạt tối đa **46/50** (chưa đạt 48/50). Các nghi vấn: nhầm thời gian sáng tác/phổ biến, hỏi “cánh mấy” nhưng đáp hướng, lộ tên ca khúc trong câu hỏi, hỏi hai ý nhưng trả một ý. Đây **không phải** phiếu duyệt của người.
-- Qwen3-14B-AWQ vẫn là generator production dự kiến; Gemma 4 được ưu tiên cho thử nghiệm tiếp theo về sản lượng, chưa chứng minh chính xác ngữ nghĩa hơn.
+- Đã chọn Gemma 4 bản gốc cho production. Cần đo chất lượng, tốc độ và chi phí của BF16 trên tập mới. Kết quả QAT phía trên chỉ dùng đối chiếu.
 - Dữ liệu Gemma 4/Qwen/Gemma 3 chỉ là chẩn đoán, **chưa sinh KL** và không đưa vào train. Tệp chính:
   `data/raw_datasets/vi_meta/v4_inventory/wiki100_v4/gemma4_12b_qat/report.json`,
   `candidates.jsonl`, `paired50.jsonl`, `sample50.jsonl`.
@@ -138,9 +138,9 @@ uv run --no-sync python train.py --config=data/raw_datasets/vi_meta/v4_smoke/tra
 
 Sau bước 1 phải kiểm tra: KL hữu hạn và dương, gradient chảy vào hypernetwork, base và context encoder đóng băng, validation có target, VRAM ổn định. Đạt rồi mới tạo preflight mới với `--steps 20` và khởi động lượt mới từ checkpoint SakanaAI gốc. Không dùng bước thử để báo điểm benchmark. Giữ checkpoint gốc 20000 và pilot VietDoc 3000 làm đối chứng.
 
-### Việc phụ chỉ làm khi người dùng yêu cầu
+### Thử Gemma 4 BF16 trước pilot/full
 
-Việt hóa prompt Appendix B cho Gemma 4 và thử trên bài Wikipedia mới, chưa dùng để sinh KL, có thể làm song song nhưng **không thay thế** Bước 1. Nếu làm, phải khóa cấu hình, dùng tập bài mới chưa từng xem và ghi rõ là chẩn đoán. Không quay lại LooGLE-VI/Hybrid cho đến khi D2L xong.
+Đã chuẩn bị [prompt tiếng Việt](../scripts/vi_meta/gemma4.py) và [quy trình kiểm tra 100 bài mới](vi-d2l-smoke.md#gemma-4-bf16). Cần khôi phục lịch sử `wiki100` đến `wiki100_v4`, chuẩn bị `wiki100_v5`, duyệt nguồn và xác nhận ngân sách trước khi thuê. Dữ liệu chẩn đoán dừng trước KL. Bước 1 về teacher vẫn cần quyết định riêng.
 
 ## 6. Dữ liệu, artifact và giới hạn của Git
 

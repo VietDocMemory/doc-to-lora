@@ -53,6 +53,16 @@ Trong 46.164 ứng viên bị loại, 32.901 liên hệ với các nhóm giữ r
 
 ## Sinh và duyệt (chỉ chạy GPU khi được phép)
 
+### ViD2L v4 pilot/full
+
+Hoàn thành [thử nghiệm 100 bài](vi-d2l-smoke.md#gemma-4-bf16), kiểm toán và phê duyệt chi phí trước khi chạy. `v4.config` chỉ thay generator cho pilot/full; `v4_smoke` vẫn lấy câu hỏi ViBidLQA. Mã sinh thay đổi làm chữ ký câu hỏi cũ mất hiệu lực. Giữ bản đối chứng trên commit cũ và lưu trữ nguyên thư mục run trước khi tạo manifest mới ở đường dẫn chuẩn. Dùng cùng commit, định dạng xuống dòng và dữ liệu ở cả hai môi trường.
+
+Trong môi trường Gemma riêng trên máy được duyệt, sau khi lập `provenance.jsonl`, chạy `python -m scripts.vi_meta.generate --run v4_pilot --mode sample`. Prompt phỏng theo [Appendix B.1, hình 17–18](https://arxiv.org/html/2602.15902v1): hai lượt, mỗi lượt tối đa 5 QA, lượt sau tránh lặp các QA đã qua kiểm tra. Chỉ hỏi một dữ kiện, yêu cầu bằng chứng nguyên văn. Chế độ greedy, seed 42, tắt thinking, tối đa 1.024 token đầu ra mỗi lượt.
+
+Kiểm tra đủ 50 mẫu, đạt ≥48, không rò rỉ và lập phiếu theo quy tắc dưới. Sau khi được duyệt riêng cho mở rộng, chạy `python -m scripts.vi_meta.generate --run v4_pilot --mode expand --hourly "${HOURLY:?}"`. Dừng máy sau mỗi giai đoạn. Chuyển về môi trường Qwen cho `distill` và `preflight`. Với `v4_full`, tạo manifest và phiếu mới theo đúng tên run. Giữ nguyên chính sách Exact Match và yêu cầu `ready: True` trước training.
+
+### Định dạng phiếu và ví dụ v3
+
 Trong thư mục run, lập `provenance.jsonl` gồm `id` từ queue, `native_vi: true`, `reviewer`, `basis` chỉ cho bài đã xác minh nguồn. Không tự động chấp nhận bài dịch. Kiểm tra quyền truy cập Gemma trước khi chạy `python -m scripts.vi_meta.generate --run v3 --mode sample`.
 
 Đọc `questions/sample.jsonl`, kiểm tra độ rõ, đáp án, trích dẫn và rò rỉ. Tạo `questions/decisions.jsonl` mỗi dòng có `id`, `signature` sao từ mẫu, `reviewer`, `ok` và `leak` kiểu boolean, `reason` bắt buộc khi loại. Duyệt tối đa 50 câu mỗi nhóm, từng nhóm đạt ≥95%, không rò rỉ. Mẫu trượt: sửa prompt hoặc dữ liệu và sinh mẫu mới, không sửa phiếu để vượt kiểm tra. Sau khi duyệt, thay `--mode sample` bằng `--mode expand --hourly <giá_mỗi_giờ>`. `estimate.json` là ước lượng theo thời gian của lượt mẫu, chịu ảnh hưởng của khởi động và cache. Không đưa tệp review vào Git.

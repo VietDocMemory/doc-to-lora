@@ -6,6 +6,36 @@
 
 **Ưu tiên D2L trước.** Tạm gác LooGLE-VI và Hybrid. `v4_smoke` chỉ dùng ViBidLQA; không phụ thuộc vào việc hoàn thành các bản dịch.
 
+### Gemma 4 BF16
+
+Đã chọn [google/gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it/tree/43c9d014b231474fa7212dbb48a762566c2b255d) (Apache-2.0) cho pilot/full mới. [Cấu hình](../configs/vi_meta_gemma4.json) khóa model và processor cùng revision. Chưa chạy BF16 trên GPU thuê. Con số 580 QA từ 96 bài ở dưới thuộc bản QAT Q4_0.
+
+**Chuẩn bị trước khi thuê.** Từ gốc repo, dùng môi trường CPU. Dưới `data/raw_datasets/vi_meta/v4_inventory/`:
+
+1. Khôi phục `wiki100/`, `wiki100_v2/`, `wiki100_v3/`, `wiki100_v4/` từ máy cũ. Mỗi thư mục cần `articles.jsonl` (100 dòng có `id`, `url`, `context`) và `audit.json` có `status: "diagnostic_only"`, `sha256` của tệp bài viết. Giữ nguyên byte và bản gốc. Nếu định dạng cũ khác, đối chiếu nguồn và tạo bản chuyển đổi riêng.
+2. Chọn 25 bài mới mỗi shard Wikipedia `20231101.vi` theo [danh sách nguồn](../configs/vi_meta_sources.json). Loại bài đã dùng, bài trùng cửa sổ 45/70 từ với dữ liệu bảo lưu và bài chưa rõ quyền sử dụng. Ghi 100 dòng `wiki100_v5/articles.jsonl` với `id`, `url` dạng `https://vi.wikipedia.org/wiki/...`, `title`, `history` (URL lịch sử), `context`, `shard` (chuỗi `00000` đến `00003`), `revision` của snapshot và `license` (`CC BY-SA 3.0`). Người kiểm tra nguồn lập `provenance.jsonl` cho đủ 100 ID theo [hướng dẫn](vi-meta-training.md#định-dạng-phiếu-và-ví-dụ-v3).
+3. Sau kiểm toán, lưu `wiki100_v5/audit.json` cùng định dạng, thêm `overlaps` là số bài trùng benchmark đã đo, phải bằng 0. Lệnh dưới kiểm lại mã băm, thông tin nguồn, lịch sử và trùng lặp giữa các bài. Đối chiếu với benchmark phải thực hiện riêng trước khi lập báo cáo.
+
+```bash
+export PYTHONPATH=src
+python -m scripts.vi_meta.gemma4_trial
+```
+
+**Chỉ sau khi duyệt ngân sách:** giới hạn giờ thuê và đặt tự tắt ở nhà cung cấp. Dự kiến một A100 80 GB Linux. Sao chép đúng commit và các đầu vào đã kiểm tra, dùng Python 3.12 trong môi trường riêng với PyTorch CUDA phù hợp driver. Không thay môi trường Qwen.
+
+```bash
+set -e
+export PYTHONPATH=src
+python -m pip install -r requirements-gemma4.txt
+python -m scripts.vi_meta.gemma4_trial --execute --hourly "${HOURLY:?}"
+```
+
+`HOURLY` là đơn giá được duyệt; lệnh chỉ ước tính chi phí, không áp hạn mức. Sao lưu kết quả về nơi được phép và dừng máy ngay sau lượt chạy, kể cả khi lỗi. Không để máy chờ người duyệt. Báo cáo ghi thời gian từ lúc nạp model qua sinh QA, bộ nhớ tensor cực đại, chi phí ước tính, lỗi, độ phủ và lý do loại. Đối chiếu riêng hóa đơn và VRAM thực tế của máy.
+
+Kết quả ở `wiki100_v5/gemma4_bf16/`: `report.json`, `errors.jsonl`, `candidates.jsonl`, `sample50.jsonl`. Lỗi JSON hoặc phản hồi bị cắt được ghi nhận và bỏ qua trong thử nghiệm; production sẽ dừng. Thiếu 50 bài có QA thì chỉ lưu báo cáo và ứng viên. Không ghi đè thư mục cũ. Người kiểm tra độc lập đọc 50 mẫu từ 50 bài, yêu cầu ≥48/50 và không rò rỉ. Nếu trượt, dừng mở rộng. Dù đạt, vẫn cần kiểm toán và duyệt riêng ở pilot/full. Không dùng dữ liệu thử làm nhãn KL.
+
+### Kết quả teacher `bid_v2`
+
 - [x] Thử `bid_v2` trên RTX 3060, 50 QA train từ 45 ngữ cảnh. Lấy theo `digest([42,"bid_v2",id])`, bỏ ID của mẫu gốc và `filter_v1`. Các nhóm tài liệu vẫn thuộc smoke. Qwen3-4B BF16 nhận ngữ cảnh và câu hỏi, không thấy nhãn. Giữ prompt student; chỉ thay chỉ dẫn teacher. Tổng 170,30 giây.
 
 | Chỉ dẫn | Hoàn chỉnh | Khớp chuỗi | Bỏ dấu chấm cuối | Trích liên tiếp và chứa tham chiếu | Vị trí Top-16 |
@@ -247,7 +277,7 @@ Chạy từ gốc repo, `PYTHONPATH=src` (`$env:PYTHONPATH='src'` trên PowerShe
 
 1. CPU: nếu chưa có `data/raw_datasets/vi_meta/v4_smoke/`, tải VietDoc đúng revision vào `data/raw_datasets/`, lưu tokenizer Qwen đúng revision vào cache rồi chạy `uv run --no-sync python -m scripts.vi_meta.smoke`. Nếu đã có snapshot, dùng lại nguyên thư mục. Không chạy lại trên snapshot đã khóa.
 2. Chuyển nguyên thư mục `v4_smoke/` sang cùng đường dẫn trên máy Linux GPU được duyệt. Dùng cùng commit code, tokenizer đã cache, `qwen_4b_d2l/args.yaml` và `qwen_4b_d2l/checkpoint-20000/pytorch_model.bin`. Giữ teacher và preflight trên cùng máy để chữ ký mã nguồn nhất quán.
-3. Sinh mẫu bằng lệnh dưới; smoke sử dụng câu hỏi gốc, bỏ qua bước sinh Qwen3-14B. Teacher Qwen3-4B sinh tối đa 128 token, nhiệt độ 0, Top-16.
+3. Sinh mẫu bằng lệnh dưới; smoke sử dụng câu hỏi gốc, bỏ qua bước sinh câu hỏi. Teacher Qwen3-4B sinh tối đa 128 token, nhiệt độ 0, Top-16.
 
 ```bash
 export PYTHONPATH=src
@@ -270,4 +300,4 @@ uv run --no-sync python train.py --config=data/raw_datasets/vi_meta/v4_smoke/tra
 
 ## Chuẩn bị lượt lớn
 
-Sau khi khôi phục benchmark, dùng `scripts.vi_meta.inventory --offline --run v4_inventory --translation <thư_mục_bản_sao_đã_khóa>` qua `uv run --no-sync python -m`. Cần cache shard FineWeb2 đã khóa trong `scripts/vi_meta/v4.py`. `python -m scripts.vi_meta.v4 --level preview` chỉ đếm; `--level pilot` hoặc `--level full` yêu cầu manifest đã kiểm định. Các run tương ứng là `v4_pilot`, `v4_full`. Duyệt xuất xứ từng bài trước bước `generate`; tiếp tục quy trình duyệt mẫu trong [hướng dẫn](vi-meta-training.md) với Qwen3-14B, sau đó mới chạy teacher và preflight theo tên run. Không xuất bản dữ liệu thử.
+Sau khi khôi phục benchmark, dùng `scripts.vi_meta.inventory --offline --run v4_inventory --translation <thư_mục_bản_sao_đã_khóa>` qua `uv run --no-sync python -m`. Cần cache shard FineWeb2 đã khóa trong `scripts/vi_meta/v4.py`. `python -m scripts.vi_meta.v4 --level preview` chỉ đếm; `--level pilot` hoặc `--level full` yêu cầu manifest đã kiểm định. Các run tương ứng là `v4_pilot`, `v4_full`. Duyệt xuất xứ từng bài trước bước `generate`; tiếp tục [duyệt mẫu Gemma 4 BF16](vi-meta-training.md#vid2l-v4-pilotfull), sau đó chạy teacher và preflight theo tên run. Không xuất bản dữ liệu thử.
