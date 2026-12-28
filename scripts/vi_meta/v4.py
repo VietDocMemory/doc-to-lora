@@ -1,4 +1,4 @@
-"""Prepare single-hop Qwen runs from an audited inventory; preview is count-only."""
+"""Prepare single-hop Gemma questions for Qwen runs; preview is count-only."""
 import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -40,6 +40,10 @@ def config(level):
         raise ValueError("Invalid level")
     original = load(CONFIG)
     cfg = load("configs/vi_meta_v4.json")
+    generator = load("configs/vi_meta_gemma4.json")
+    cfg["generator"] = generator["generator"]
+    cfg["models"][cfg["generator"]] = generator["revision"]
+    cfg["generation"] = generator["generation"]
     sources = dict(original["sources"], fineweb=FINEWEB)
     basis = {k:v for k,v in original["research_basis"].items() if k in {"bid","wikiqa","wikipedia","viquad"}}
     basis["fineweb"] = FINEWEB["license"]

@@ -147,9 +147,24 @@ def test_v4_levels_use_sakana_and_total_qa_after_filtering():
     for level, n in (("pilot", 10000), ("full", 100000)):
         cfg = v4.config(level)
         assert v4.training_config(level)["from_pretrained_checkpoint"] == cfg["checkpoint"]["path"]
-        assert cfg["generator"] == "Qwen/Qwen3-14B"
+        assert cfg["generator"] == "google/gemma-4-12B-it"
+        assert cfg["models"][cfg["generator"]] == "43c9d014b231474fa7212dbb48a762566c2b255d"
+        assert cfg["generation"]["dtype"] == "bfloat16"
         assert "vimqa" not in cfg["research_basis"]
         assert cfg["levels"][level]["min_qa"] == n
+
+
+def test_generator_does_not_change_smoke():
+    from scripts.vi_meta import smoke, v4
+    from scripts.vi_meta.inventory import QWEN
+    original = smoke.settings()
+    assert original["generator"] == "Qwen/Qwen3-14B"
+    assert "generation" not in original
+    for level in ("pilot", "full"):
+        cfg = v4.config(level)
+        assert cfg["models"][QWEN] == original["models"][QWEN]
+        assert cfg["checkpoint"] == original["checkpoint"]
+        assert cfg["profile"] == f"v4_{level}"
 
 
 def test_smoke_accepts_more_than_minimum_without_discarding_contexts(tmp_path):

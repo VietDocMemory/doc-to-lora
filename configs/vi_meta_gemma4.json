@@ -1,0 +1,12 @@
+{
+  "generator": "google/gemma-4-12B-it",
+  "revision": "43c9d014b231474fa7212dbb48a762566c2b255d",
+  "generation": {
+    "transformers": "5.27.1",
+    "dtype": "bfloat16",
+    "seed": 42,
+    "do_sample": false,
+    "enable_thinking": false,
+    "max_new_tokens": 1024
+  }
+}
