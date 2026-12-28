@@ -1,12 +1,14 @@
 """Generate Vietnamese QA from manually cleared Wikipedia articles (GPU only)."""
 import argparse
 import json
+import math
 import operator
 from pathlib import Path
 from time import monotonic
 
 from scripts.prepare_vi_datasets import normalized
-from .inventory import atomic, cached, checksum, digest, read_rows, run_dir, save, write_shard
+from . import gemma4
+from .inventory import cached, checksum, digest, load, read_rows, run_dir, save, write_shard
 from .prepare import checked_run
 from .review import authorize, issue, verify_reviewed
 
@@ -49,16 +51,23 @@ def grounded(item, context, kind):
         return False
 
 
-def generate(queue, backend, output, signature=""):
+def generate(queue, backend, output, signature="", *, model_id=MODEL):
     rows = []
+    gemma = model_id == gemma4.MODEL
+    recipe = gemma4.fingerprint() if gemma else [PROMPT, RULES]
     for r in queue:
-        key = digest([signature, PROMPT, RULES, r])
+        if gemma and r["kind"] != "single":
+            raise ValueError("Gemma 4 only supports single-hop questions here")
+        key = digest([signature, model_id, recipe, r])
         path = output/f"{key}.jsonl"
         if not cached(path, key):
             previous, found = [], set()
-            for _ in range(2):
-                prompt = (PROMPT + RULES[r["kind"]] + "\nTài liệu:\n" + r["context"]
-                          + "\nDanh sách trước: " + json.dumps(previous, ensure_ascii=False))
+            for turn in (1, 2):
+                if gemma:
+                    prompt = gemma4.prompt(r["context"], previous, turn)
+                else:
+                    prompt = (PROMPT + RULES[r["kind"]] + "\nTài liệu:\n" + r["context"]
+                              + "\nDanh sách trước: " + json.dumps(previous, ensure_ascii=False))
                 items = backend(prompt)
                 if not isinstance(items, list) or (len(items) > 5 if r["kind"] == "single" else len(items) != 5):
                     raise ValueError(f"Expected 5 questions for {r['id']}")
@@ -79,6 +88,8 @@ def generate(queue, backend, output, signature=""):
 
 
 def question_backend(revision, model_id):
+    if model_id == gemma4.MODEL:
+        return gemma4.backend(revision)
     from vllm import LLM, SamplingParams
     model = LLM(model=model_id, revision=revision, tokenizer_revision=revision, seed=42)
     params = SamplingParams(temperature=0, max_tokens=3072, seed=42)
@@ -92,8 +103,8 @@ def question_backend(revision, model_id):
     return ask
 
 
-def sample_ready(rows, remaining):
-    return all(sum(r["kind"] == k for r in rows) >= (50 if n else 1)
+def sample_ready(rows, remaining, *, require_full=False):
+    return all(sum(r["kind"] == k for r in rows) >= (50 if n or require_full else 1)
                for k,n in remaining.items())
 
 
@@ -103,8 +114,9 @@ def inputs(root, revision):
     queue = [r for r in read_rows(root/"queue.jsonl") if r["id"] in cleared]
     if not cleared or len(queue) != len(cleared):
         raise ValueError("Provide verified article IDs in provenance.jsonl")
+    recipe = gemma4.fingerprint() if revision == load(gemma4.CONFIG)["revision"] else [PROMPT, RULES]
     sig = digest([revision, checksum(Path(__file__)), checksum(root/"report.json"),
-                  checksum(root/"provenance.jsonl"), PROMPT, RULES])
+                  checksum(root/"provenance.jsonl"), recipe])
     return queue, sig
 
 
@@ -118,6 +130,16 @@ def main():
     config = checked_run(root)
     out = root/"questions"
     model_id = config.get("generator", MODEL)
+    if root.name in {"v4_pilot", "v4_full"} or model_id == gemma4.MODEL:
+        from . import v4
+        if (root.name not in {"v4_pilot", "v4_full"}
+                or config != v4.config(root.name.removeprefix("v4_")) or model_id != gemma4.MODEL):
+            raise ValueError("Expected a new, pinned Gemma 4 manifest")
+        if args.mode == "sample" and any((out/name).exists() for name in
+                                         ("batch.json", "sample.jsonl", "decisions.jsonl")):
+            raise ValueError("Frozen Gemma sample")
+        if args.mode == "expand" and (not math.isfinite(args.hourly) or args.hourly <= 0):
+            raise ValueError("Provide the approved GPU rate with --hourly")
     revision = config["models"][model_id]
     queue, sig = inputs(root, revision)
     if args.mode == "expand":
@@ -129,14 +151,14 @@ def main():
         for kind in sorted({r["kind"] for r in queue}):
             docs = [r for r in queue if r["kind"] == kind]
             for n,doc in enumerate(docs,1):
-                rows.extend(generate([doc], backend, out/"shards", sig))
-                if sample_ready(rows, {kind:len(docs)-n}):
+                rows.extend(generate([doc], backend, out/"shards", sig, model_id=model_id))
+                if sample_ready(rows, {kind:len(docs)-n}, require_full=model_id == gemma4.MODEL):
                     break
             else:
-                raise ValueError(f"No eligible questions: {kind}")
+                raise ValueError(f"Insufficient eligible questions for {kind} (Gemma requires 50)")
         issue(out, rows, "questions", sig, monotonic()-start)
     else:
-        rows = generate(queue, backend, out/"shards", sig)
+        rows = generate(queue, backend, out/"shards", sig, model_id=model_id)
         accepted = [r for r in verify_reviewed(out,rows) if r["id"] not in excluded]
         sha = write_shard(out/"accepted.jsonl", accepted, sig)
         save(out/"approval.json", dict(signature=sig, decisions=checksum(out/"decisions.jsonl"),

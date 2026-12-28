@@ -1,0 +1,7 @@
+# Separate Linux GPU environment, Python 3.11+. Install a CUDA build of torch.
+torch>=2.6
+transformers==5.27.1
+accelerate>=1.6
+PyYAML>=6
+Pillow
+torchvision
