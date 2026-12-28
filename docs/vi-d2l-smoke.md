@@ -34,6 +34,8 @@ python -m scripts.vi_meta.gemma4_trial --execute --hourly "${HOURLY:?}"
 
 Kết quả ở `wiki100_v5/gemma4_bf16/`: `report.json`, `errors.jsonl`, `candidates.jsonl`, `sample50.jsonl`. Lỗi JSON hoặc phản hồi bị cắt được ghi nhận và bỏ qua trong thử nghiệm; production sẽ dừng. Thiếu 50 bài có QA thì chỉ lưu báo cáo và ứng viên. Không ghi đè thư mục cũ. Người kiểm tra độc lập đọc 50 mẫu từ 50 bài, yêu cầu ≥48/50 và không rò rỉ. Nếu trượt, dừng mở rộng. Dù đạt, vẫn cần kiểm toán và duyệt riêng ở pilot/full. Không dùng dữ liệu thử làm nhãn KL.
 
+Người duyệt lập `wiki100_v5/gemma4_bf16/decisions.jsonl` theo định dạng phiếu production, dùng `id` và `signature` từ `sample50.jsonl`. Khi chạy `generate --mode expand`, giữ nguyên lịch sử, nguồn, thư mục kết quả, các tệp `.receipt` và phiếu này bên cạnh run trong `v4_inventory`. Chương trình kiểm tra cả phiếu thử nghiệm và phiếu production riêng.
+
 ### Kết quả teacher `bid_v2`
 
 - [x] Thử `bid_v2` trên RTX 3060, 50 QA train từ 45 ngữ cảnh. Lấy theo `digest([42,"bid_v2",id])`, bỏ ID của mẫu gốc và `filter_v1`. Các nhóm tài liệu vẫn thuộc smoke. Qwen3-4B BF16 nhận ngữ cảnh và câu hỏi, không thấy nhãn. Giữ prompt student; chỉ thay chỉ dẫn teacher. Tổng 170,30 giây.

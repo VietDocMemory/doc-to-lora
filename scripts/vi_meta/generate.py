@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import operator
+import re
 from pathlib import Path
 from time import monotonic
 
@@ -75,6 +76,12 @@ def generate(queue, backend, output, signature="", *, model_id=MODEL):
                     if not grounded(item, r["context"], r["kind"]):
                         continue
                     q = normalized(item["question"])
+                    if gemma:
+                        answer = normalized(item["answer"]).rstrip(".")
+                        boundary = rf"(?<!\w){re.escape(answer)}(?!\w)"
+                        if (not re.search(r"\w", answer) or re.search(boundary, q)
+                                or not re.search(boundary, normalized(item["evidence"][0]))):
+                            continue
                     if q not in found:
                         found.add(q)
                         previous.append(item)
@@ -143,6 +150,9 @@ def main():
     revision = config["models"][model_id]
     queue, sig = inputs(root, revision)
     if args.mode == "expand":
+        if model_id == gemma4.MODEL:
+            from .gemma4_trial import require_review
+            require_review(root.parent/"v4_inventory")
         excluded = authorize(out, sig, config["targets"], args.hourly)
     start = monotonic()
     backend = question_backend(revision, model_id)

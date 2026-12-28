@@ -9,7 +9,8 @@ from urllib.parse import unquote
 
 from scripts.prepare_vi_datasets import normalized
 from . import gemma4, generate, wiki_screen, wiki_strict
-from .inventory import CONFIG, checksum, digest, load, read_rows, run_dir, save, write_shard
+from .inventory import CONFIG, cached, checksum, digest, load, read_rows, run_dir, save, write_shard
+from .review import approved
 
 HISTORY = ("wiki100", "wiki100_v2", "wiki100_v3", "wiki100_v4")
 SCOPE = "diagnostic_only"
@@ -79,14 +80,40 @@ def inputs(root):
     return rows, dict(cohorts=hashes, provenance=checksum(provenance), audit=checksum(folder/"audit.json"))
 
 
-def run(root, *, execute=False, hourly=0):
-    out = root/"wiki100_v5"/"gemma4_bf16"
-    if out.exists():
-        raise FileExistsError(f"Frozen trial: {out}")
+def trial_inputs(root):
     articles, sources = inputs(root)
     config = load(gemma4.CONFIG)
     code = {m.__name__: checksum(Path(m.__file__)) for m in (generate, wiki_screen, wiki_strict)}
     signature = digest([SCOPE, sources, gemma4.fingerprint(), code, checksum(__file__)])
+    return articles, config, sources, signature
+
+
+def signed_sample(rows, signature):
+    sample = review_sample(rows)
+    vote_signature = digest([signature, sample])
+    return [dict(r, bucket="wiki100_v5", signature=vote_signature) for r in sample]
+
+
+def require_review(root):
+    out = root/"wiki100_v5"/"gemma4_bf16"
+    if not (out/"decisions.jsonl").is_file():
+        raise ValueError("Missing independent Gemma trial review")
+    _, _, _, signature = trial_inputs(root)
+    candidates, path = out/"candidates.jsonl", out/"sample50.jsonl"
+    if not cached(candidates, signature) or not cached(path, signature):
+        raise ValueError("Changed Gemma trial artifacts")
+    sample = signed_sample(read_rows(candidates), signature)
+    votes = list(read_rows(out/"decisions.jsonl"))
+    if (sample != list(read_rows(path)) or len({v.get("id") for v in votes}) != 50
+            or not approved(sample, votes, sample[0]["signature"])):
+        raise ValueError("Gemma trial review stale, leaked or below 48/50")
+
+
+def run(root, *, execute=False, hourly=0):
+    out = root/"wiki100_v5"/"gemma4_bf16"
+    if out.exists():
+        raise FileExistsError(f"Frozen trial: {out}")
+    articles, config, sources, signature = trial_inputs(root)
     report = dict(scope=SCOPE, signature=signature, config=config, sources=sources, articles=len(articles))
     if not execute:
         return report
@@ -124,7 +151,7 @@ def run(root, *, execute=False, hourly=0):
     write_shard(out/"errors.jsonl", errors, signature)
     write_shard(out/"candidates.jsonl", kept, signature)
     save(out/"report.json", report)
-    write_shard(out/"sample50.jsonl", review_sample(kept), signature)
+    write_shard(out/"sample50.jsonl", signed_sample(kept, signature), signature)
     return report
 
 

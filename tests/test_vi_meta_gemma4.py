@@ -13,6 +13,27 @@ FIRST = dict(question="Hội An thuộc tỉnh nào?", answer="Quảng Nam", evi
 SECOND = dict(question="Hội An có ngôi chùa nào?", answer="Chùa Cầu", evidence=["Hội An có Chùa Cầu."])
 
 
+def test_bad_spans_and_leaks_never_enter_repeat(tmp_path):
+    calls = []
+    doc = dict(DOC, context="Dân số là 125 người.")
+    item = dict(question="Dân số là bao nhiêu?", answer="25", evidence=[doc["context"]])
+    def ask(text):
+        calls.append(text)
+        return [item, dict(item, question="Dân số là 125 người phải không?", answer="125")]
+    assert not generate.generate([doc], ask, tmp_path, model_id=MODEL)
+    assert item["question"] not in calls[1]
+
+
+def test_config_cannot_pin_main(tmp_path, monkeypatch):
+    from scripts.vi_meta import gemma4
+    from scripts.vi_meta.inventory import load
+    path = tmp_path/"changed.json"
+    save(path, dict(load(gemma4.CONFIG), revision="main"))
+    monkeypatch.setattr(gemma4, "CONFIG", path)
+    with pytest.raises(ValueError, match="revision"):
+        gemma4.backend("main")
+
+
 def test_two_turns(tmp_path):
     calls = []
 
@@ -85,6 +106,9 @@ def test_production_sample_requires_50_and_preserves_review(monkeypatch, tmp_pat
         generate.main()
     monkeypatch.setattr(sys, "argv", ["generate", "--run", "v4_pilot", "--mode", "expand"])
     with pytest.raises(ValueError, match="hourly"):
+        generate.main()
+    sys.argv.extend(["--hourly", "1"])
+    with pytest.raises(ValueError, match="trial"):
         generate.main()
 
 

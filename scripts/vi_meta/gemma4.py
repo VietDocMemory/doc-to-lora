@@ -5,6 +5,7 @@ from pathlib import Path
 from .inventory import checksum, digest, load
 
 MODEL = "google/gemma-4-12B-it"
+REVISION = "43c9d014b231474fa7212dbb48a762566c2b255d"
 CONFIG = Path("configs/vi_meta_gemma4.json")
 
 # Appendix B.1, figures 17–18, adapted for single-hop extractive QA.
@@ -48,7 +49,7 @@ def parse(text):
 def backend(revision: str):
     cfg = load(CONFIG)
     options = cfg["generation"]
-    if cfg["generator"] != MODEL or revision != cfg["revision"]:
+    if cfg["generator"] != MODEL or revision != REVISION or revision != cfg["revision"]:
         raise ValueError("Unexpected Gemma model or revision")
     import torch
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):

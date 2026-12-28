@@ -73,6 +73,17 @@ def test_trial_isolation(tmp_path, monkeypatch):
     assert len(calls) == 200 and report["kept"] == 100
     assert len(list(read_rows(out/"sample50.jsonl"))) == 50
     assert not (out/"approval.json").exists() and not (out/"decisions.jsonl").exists()
+    votes = [dict(id=r["id"], signature=r["signature"], reviewer="test", ok=i<48,
+                  leak=False, reason="fixture") for i,r in enumerate(read_rows(out/"sample50.jsonl"))]
+    atomic(out/"decisions.jsonl", votes)
+    trial.require_review(tmp_path)
+    votes[47]["ok"] = False
+    atomic(out/"decisions.jsonl", votes)
+    with pytest.raises(ValueError, match="trial"):
+        trial.require_review(tmp_path)
+    atomic(out/"decisions.jsonl", [dict(v, ok=True, signature="stale") for v in votes])
+    with pytest.raises(ValueError, match="trial"):
+        trial.require_review(tmp_path)
     with pytest.raises(FileExistsError):
         trial.run(tmp_path, execute=True, hourly=1.5)
     assert len(calls) == 200
