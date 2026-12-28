@@ -1,5 +1,67 @@
 # ViD2L v4: kiểm tra trước khi training
 
+> Điểm bắt đầu khi bàn giao hoặc chuyển máy: [vi-d2l-handoff.md](vi-d2l-handoff.md).
+
+## Cập nhật 28/12/2026
+
+**Ưu tiên D2L trước.** Tạm gác LooGLE-VI và Hybrid. `v4_smoke` chỉ dùng ViBidLQA; không phụ thuộc vào việc hoàn thành các bản dịch.
+
+- [x] Thử `bid_v2` trên RTX 3060, 50 QA train từ 45 ngữ cảnh. Lấy theo `digest([42,"bid_v2",id])`, bỏ ID của mẫu gốc và `filter_v1`. Các nhóm tài liệu vẫn thuộc smoke. Qwen3-4B BF16 nhận ngữ cảnh và câu hỏi, không thấy nhãn. Giữ prompt student; chỉ thay chỉ dẫn teacher. Tổng 170,30 giây.
+
+| Chỉ dẫn | Hoàn chỉnh | Khớp chuỗi | Bỏ dấu chấm cuối | Trích liên tiếp và chứa tham chiếu | Vị trí Top-16 |
+|---|---:|---:|---:|---:|---:|
+| Gốc | 50 | 6 | 10 | 22 | 1.606 |
+| Trích điều khoản (`legal`) | 48 | 15 | 17 | 37 | 1.226 |
+
+Đã đối chiếu chữ ký, giải mã, EOS và Top-16 của 98 phản hồi hoàn chỉnh. Dòng 45 của `experiments/bid_v2/review.jsonl` hỏi “tối thiểu bao nhiêu ngày”, trả lời “5 ngày” có căn cứ dù nhãn dài hơn. Dòng 41 cần phân xử vì tiêu chuẩn đánh giá và nội dung thương thảo là hai ý khác nhau. Dòng 35, 36 của `legal` thiếu phản hồi hoàn chỉnh. Không suy ra tỷ lệ đúng từ khớp chuỗi.
+
+- [x] Kiểm tra giới hạn quota. Ba mẫu không trùng ID train: 2/49, 3/50, 6/50 khớp prompt gốc. Nếu dùng lại các phản hồi đã quan sát, tối đa `11 + (628 − 149) = 490` QA train khớp, thiếu ít nhất 10. Đây là giới hạn có điều kiện, chưa chạy mở rộng. Tệp chẩn đoán không phải đầu vào production.
+- [ ] Duyệt độc lập mẫu đối chiếu; xác minh từng trường hợp tương đương trước khi giữ. Cần lượt teacher mới có kiểm định riêng, không thay phiếu cũ, không hạ ngưỡng 48/50 hoặc 500 QA train. Chỉ chạy training khi preflight thành công.
+
+### Gemma-4-12B-IT trên cùng 100 bài `wiki100_v4`
+
+- [x] Dùng [bản QAT Q4_0 của Google](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/tree/29d097773436b69ff9feafd636ab4cf873786537), SHA-256 `93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b`. Giữ cấu hình llama.cpp như Gemma 3, tắt suy luận. Cùng 100 văn bản, chỉ dẫn, seed 42, hai lượt tối đa 5 câu và cùng bộ lọc. So sánh các cấu hình cục bộ; Qwen dùng vLLM, template và cửa sổ khác.
+- [x] Xác minh chữ ký các tệp, 200 phản hồi dừng bình thường và đọc được JSON; 971 cặp, 946 mục cần bọc chuỗi bằng chứng. Loại 99 không hợp lệ và 2 trùng. Còn 454 + 416 = 870. Chạy lại bộ lọc khớp 580 cặp từ 96 bài. Loại theo lý do đầu tiên: chủ thể 256, định dạng 12, điều kiện số 8, lộ đáp án 7, tương lai 6, nhị phân 1.
+
+| Cấu hình | Giây | JSON lỗi / 200 | QA sau lọc chặt | Bài có QA / 100 |
+|---|---:|---:|---:|---:|
+| Gemma 4 QAT Q4_0 | 883,41 | 0 | 580 | 96 |
+| Qwen3-14B-AWQ | 1.574,55 | 2 | 517 | 87 |
+| Gemma 3 Q4_K_M | 1.042,98 | 70 | 78 | 18 |
+
+- [x] Rà soát AI đúng 50 bài đã lấy cho Qwen ở `gemma4_12b_qat/paired50.jsonl` (dòng từ 1; từng model chọn câu riêng). Đủ cả 50 bài. Dòng 4 hỏi thời gian sáng tác, bằng chứng nêu thời gian phổ biến. Dòng 29 hỏi “cánh mấy” nhưng trả lời hướng. Dòng 32 lộ tên ca khúc trong câu hỏi, dấu ngoặc kép khiến bộ lọc bỏ sót. Dòng 33 hỏi cả năm và chiều dài nhưng chỉ trả chiều dài. Tối đa 46/50 theo tiêu chí chặt, chưa đạt 48/50. `sample50.jsonl` chọn độc lập, chỉ chung 34 ID với mẫu ghép.
+
+Ưu tiên Gemma 4 cho thử nghiệm tiếp theo về sản lượng. Chưa xác nhận chất lượng ngữ nghĩa cao hơn Qwen, chưa duyệt thủ công, chưa sinh target KL từ các câu này. Dữ liệu ở `data/raw_datasets/vi_meta/v4_inventory/wiki100_v4/gemma4_12b_qat/`.
+
+### Gemma-3-12B-IT trên cùng 100 bài `wiki100_v4`
+
+- [x] Chạy [Unsloth GGUF Q4_K_M](https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/tree/d15e4c7dc21dc55d56bf8549db57a71ad8a2a35d) trên RTX 3060, llama.cpp `88405c1af`, 3 luồng yêu cầu, 4.096 token mỗi luồng. SHA-256 trọng số `15b8fd9d8672cd4240c178c217ca781409291f34e353d2e913b29c7602ceb3ff`. Giữ chỉ dẫn tiếng Việt của Qwen, 5 + 5, nhiệt độ 0, seed 42, tối đa 1.024 token đầu ra. Khác lượng tử hóa, template chat, bộ máy suy luận và cửa sổ context. Đây là so sánh hai cấu hình cục bộ.
+- [x] Đối chiếu 200 phản hồi Gemma, chữ ký và thứ tự 50 bài Qwen. Cả 200 dừng bình thường, 70 lỗi JSON (36 + 34). Có 615 cặp đọc được, 103 bị loại ban đầu. Trong 512 cặp còn lại, loại tiếp 237 vì định dạng, 177 vì chủ thể, 18 vì lộ đáp án, 1 nhị phân và 1 nói về tương lai.
+
+| Chỉ số | Qwen3-14B-AWQ | Gemma-3-12B-IT Q4_K_M |
+|---|---:|---:|
+| Giây | 1.574,55 | 1.042,98 |
+| Lỗi JSON / 200 | 2 | 70 |
+| Qua kiểm tra ban đầu | 836 | 512 |
+| Qua lọc chặt / bài có QA | 517 / 87 | 78 / 18 |
+| Bài có QA trong 50 bài đối chiếu | 50 | 11 |
+| Sau chuẩn hóa dấu câu: QA / bài có QA | 517 / 87 | 306 / 64 |
+| Sau chuẩn hóa: bài có QA trong 50 bài đối chiếu | 50 | 35 |
+
+- [x] Thử hậu xử lý riêng: thay `?,` và `?;` cuối câu bằng `?`, tính lại ID, loại trùng và chạy lại bộ lọc. Đổi 367 câu Gemma, 0 câu Qwen. Không sửa JSON lỗi, đáp án hay bằng chứng; không sinh lại lượt hai. Mẫu ghép chọn theo bài Qwen nên độ phủ trên 100 bài là cơ sở so sánh chính.
+- [x] Rà soát AI 50 bài khác nhau có QA sau chuẩn hóa (`gemma12_q4/punctuation_only/sample.jsonl`, đánh số từ 1). Dòng 1 gán 10 m sạt lở cho hiện tượng bồi lấp; dòng 10 hỏi thí nghiệm nhưng trả lời giả thuyết; dòng 30 hỏi nhiều tên gọi nhưng chỉ trả một. Tối đa 47/50 theo tiêu chí chặt. Mẫu này khác mẫu ghép. Chưa duyệt thủ công.
+
+Giữ Qwen3-14B-AWQ cho thử nghiệm tiếp theo theo số QA và độ phủ. Chưa đo tác động đến teacher hay training. Tệp tại `data/raw_datasets/vi_meta/v4_inventory/wiki100_v4/gemma12_q4/`; không đưa vào train.
+
+### Thí nghiệm bổ sung và benchmark tạm gác
+
+- [x] Đối chiếu `../translate-dataset/loogle-vi/audit-short/round2/shortdep_qa.jsonl` (1.951) và `audit-long/longdep_qa.jsonl` (1.101) với revision `4b50b4c` theo task, ID, doc_id. Không thiếu hoặc trùng ID. Tệp LongDep ở thư mục cha chỉ có 331 dòng.
+- [x] Theo mã băm nội dung gốc, ShortDep và LongDep chung 60 tài liệu, tổng 185 tài liệu riêng biệt. Hai bản dịch của `Néron (Isère)` khác nhau. Giữ cùng nhóm bảo lưu cho cả hai bản. Không dùng LooGLE để train.
+- [ ] Hậu kiểm `audit-short/round2/candidates.jsonl` (SHA-256 `18ab00aeb5983bad3bccdd866d796da4a8f19cdedc3ad7f7d4db6fe91c5d20e4`): 1.896 ứng viên, 55 loại. Tách 204 câu đổi nhãn; 1.432/1.896 dẫn chứng không khớp nguyên văn, cần kiểm tra căn cứ theo đoạn. LongDep còn 500 dòng gắn cờ. Chưa khóa benchmark.
+- [ ] Kiểm kê đủ đầu vào: Cloze 602/2.880, Summarization 0/516; 13 JSONL phân tầng chưa có ở đường dẫn đã cấu hình. Không dùng sự tồn tại của 4 tệp làm tiêu chí hoàn tất.
+- [x] `wiki100_v4`: tái dựng 200 yêu cầu và 836 QA, giữ 517 từ 87 bài, xuất `awq14/screen/review.jsonl` cho 50 bài. Prompt dài nhất 1.729 token, vượt mức 1.536 để dành đủ 1.024 token sinh trong cửa sổ 2.560. Hai phản hồi lỗi JSON, chưa xác định nguyên nhân. Chưa duyệt nội dung hoặc sinh KL. Preflight smoke 1 bước vẫn thiếu `teacher_report`.
+- [x] Rà soát AI mẫu Wikipedia: dòng 9 hỏi tên nhưng chỉ có vai trò, dòng 38 nhầm đường ở điểm đầu và điểm cuối, dòng 43 suy ra nơi phát hiện từ danh mục phân bố. Tối đa 47/50 theo tiêu chí chặt. Không chuyển sang train.
+
 ## Trạng thái CPU ngày 24/12/2026
 
 Nhánh `vn`, commit nền `57252c2`. Các SHA đầy đủ nằm trong [cấu hình v4](../configs/vi_meta_v4.json). Đã chạy teacher thật trên máy cá nhân, chưa cập nhật trọng số hoặc thuê GPU.
