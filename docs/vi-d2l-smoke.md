@@ -36,6 +36,12 @@ Kết quả ở `wiki100_v5/gemma4_bf16/`: `report.json`, `errors.jsonl`, `candi
 
 Người duyệt lập `wiki100_v5/gemma4_bf16/decisions.jsonl` theo định dạng phiếu production, dùng `id` và `signature` từ `sample50.jsonl`. Khi chạy `generate --mode expand`, giữ nguyên lịch sử, nguồn, thư mục kết quả, các tệp `.receipt` và phiếu này bên cạnh run trong `v4_inventory`. Chương trình kiểm tra cả phiếu thử nghiệm và phiếu production riêng.
 
+### Khử trùng câu hỏi
+
+**Chưa xử lý trên `feat/gemma4-generator` tại `2df5010`.** Trong cùng một bài, `Hội An thuộc tỉnh nào?` và `Hội An thuộc tỉnh nào ?` có thể cùng qua bộ lọc và nhận hai ID. Hàm `normalized` gộp khoảng trắng nhưng vẫn giữ một khoảng trắng trước dấu hỏi ở câu thứ hai.
+
+Việc tiếp theo: chuẩn hóa khoảng trắng trước dấu câu khi so trùng và tạo ID trong `scripts/vi_meta/generate.py`. Giữ nguyên văn câu hỏi để duyệt. Thêm kiểm thử cho hai biến thể trong cùng lượt và giữa hai lượt: chỉ giữ câu đầu, vẫn giữ hai câu hỏi khác ý. Sau khi đổi mã sinh, tạo mẫu và phiếu duyệt mới vì chữ ký cũ sẽ hết hiệu lực.
+
 ### Kết quả teacher `bid_v2`
 
 - [x] Thử `bid_v2` trên RTX 3060, 50 QA train từ 45 ngữ cảnh. Lấy theo `digest([42,"bid_v2",id])`, bỏ ID của mẫu gốc và `filter_v1`. Các nhóm tài liệu vẫn thuộc smoke. Qwen3-4B BF16 nhận ngữ cảnh và câu hỏi, không thấy nhãn. Giữ prompt student; chỉ thay chỉ dẫn teacher. Tổng 170,30 giây.

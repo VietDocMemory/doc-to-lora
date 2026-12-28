@@ -1,6 +1,6 @@
 # Bàn giao ViD2L v4: trạng thái và việc tiếp theo
 
-Cập nhật: 28/12/2026. Nhánh làm việc: `vn`. Commit nền trước các thay đổi tài liệu gần nhất: `98df64e`.
+Cập nhật: 28/12/2026. Nhánh làm việc: `feat/gemma4-generator`, đã push lên GitHub, chưa merge vào `vn`. Commit mã nguồn đã kiểm thử: [`2df5010`](https://github.com/VietDocMemory/doc-to-lora/commit/2df5010e80cd95a0a5643cd3fef7b4e3cf125f0d).
 
 Tài liệu này là điểm bắt đầu cho agent làm việc ở máy khác. Đọc hết mục **Cổng chặn** trước khi sửa mã hoặc chạy GPU. Chi tiết thí nghiệm theo thời gian nằm ở [vi-d2l-smoke.md](vi-d2l-smoke.md); quy trình chung nằm ở [vi-meta-training.md](vi-meta-training.md).
 
@@ -8,8 +8,9 @@ Tài liệu này là điểm bắt đầu cho agent làm việc ở máy khác. 
 
 - Ưu tiên hiện tại là **hoàn thiện D2L trước**. Tạm gác LooGLE-VI, Hybrid và benchmark.
 - **Chưa chạy training**, chưa có checkpoint mới, chưa thuê GPU, chưa upload hoặc công bố dữ liệu.
-- Pipeline CPU, bộ lọc chẩn đoán Wikipedia, teacher thật và kiểm tra tensor đã chạy; lần chạy test gần nhất có **126 test passed** (kèm 4 subtest).
-- `preflight --run v4_smoke --steps 1` hiện trả `ready: False`, `blockers: ['teacher_report']`. Trên máy mới có thể còn thiếu `checkpoint` hoặc dữ liệu cục bộ.
+- Kết quả CPU tại `2df5010`: **146 test passed**, 8 cảnh báo `DeprecationWarning` từ `datasets`. Đã kiểm tra cả hai lượt prompt với processor thật của Gemma 4. Chưa chạy suy luận BF16 trên GPU thuê.
+- Trên máy trước, `preflight --run v4_smoke --steps 1` trả `ready: False`, `blockers: ['teacher_report']`. Máy hiện tại thiếu dữ liệu smoke và checkpoint nên chưa chạy lại preflight.
+- **Còn việc khử trùng câu hỏi:** khác biệt khoảng trắng trước dấu câu có thể tạo hai ID cho cùng một câu. Xem [ví dụ và tiêu chí kiểm thử](vi-d2l-smoke.md#khử-trùng-câu-hỏi).
 - Nút thắt **không phải model sinh câu hỏi**. Nút thắt là quy trình chấp nhận đáp án teacher và phê duyệt của con người: chưa có mẫu teacher mới đạt ngưỡng, chưa có 500 QA train, và chưa có phiếu duyệt độc lập.
 - Việc tiếp theo là chuẩn bị hồ sơ để **người dùng/người kiểm tra quyết định** chính sách lọc teacher và cách bổ sung đủ 500 QA. Không tự sửa bộ lọc, không tự ký phiếu, không hạ ngưỡng để preflight qua.
 
@@ -75,7 +76,7 @@ Không được vượt bất kỳ cổng nào dưới đây:
 2. **Đủ quota.** Smoke cần ≥500 QA train được teacher giữ và ≥1 QA validation; preflight phải kiểm tra được dữ liệu đóng gói. Trước mắt chưa có cách nào đạt 500 nếu vẫn giữ nguyên bộ lọc và chỉ dùng lại các phản hồi đã quan sát.
 3. **Không sửa khóa chữ ký.** `scripts/vi_meta/distill.py`, `review.py`, `preflight.py`, `wiki_screen.py`, `wiki_strict.py`, `wiki_sample.py` và cấu hình v4 đang gắn chữ ký/receipt. Sửa mã làm chữ ký cũ không còn hợp lệ. Nếu người dùng phê duyệt đổi chính sách, phải làm thành thay đổi riêng, có test, bằng chứng trước/sau, sinh mẫu mới và xin duyệt lại; không tái sử dụng phiếu cũ.
 4. **Không chạy training trước preflight của chính lượt đó.** Chỉ chạy `train.py` khi lệnh preflight vừa chạy trả `ready: True`.
-5. **Không tự ý chi tiền hoặc công bố.** Chưa thuê GPU, chưa upload, chưa push, chưa công bố dữ liệu/checkpoint. Cần người dùng đồng ý ngân sách GPU trước khi expand/train. Chỉ dùng nguồn và giấy phép đã cho phép.
+5. **Không tự ý chi tiền hoặc công bố.** Đã push mã, kiểm thử và tài liệu. Chưa thuê GPU hoặc công bố dữ liệu/checkpoint. Cần người dùng đồng ý ngân sách trước khi thuê GPU, mở rộng hoặc huấn luyện. Chỉ dùng nguồn và giấy phép đã cho phép.
 6. **Không trộn benchmark vào train.** Các bộ đánh giá bị khóa và đang tạm gác cùng LooGLE-VI/Hybrid.
 
 ## 5. Việc cần làm, theo thứ tự
@@ -90,7 +91,7 @@ uv run --no-sync python -m pytest -q
 uv run --no-sync python -m scripts.vi_meta.preflight --run v4_smoke --steps 1
 ```
 
-Kỳ vọng trên máy hiện tại: **126 test passed** (kèm 4 subtest) và preflight trả `ready: False`, `blockers: ['teacher_report']`. Trên máy mới nếu preflight còn báo `cpu_snapshot` hoặc `checkpoint`, kiểm tra lại dữ liệu/checkpoint đã được chép đúng chưa; không tải bừa bản khác revision.
+Lần chạy 146 test trên Windows dùng môi trường CPU tạm với Python 3.13.5 và `PYTHONPATH=src`. Nếu preflight báo `cpu_snapshot` hoặc `checkpoint`, kiểm tra dữ liệu và revision theo mục 6. Kiểm tra đầu vào Gemma trên máy này dừng ở `v4_inventory/wiki100/audit.json` bị thiếu.
 
 Kiểm tra ngay các đường dẫn cục bộ ở mục 6. Nếu thiếu dữ liệu, dừng lại và báo người dùng chép nguyên thư mục; không tự sinh lại đè lên snapshot đã khóa.
 
