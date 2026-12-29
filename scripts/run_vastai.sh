@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage() { echo "Usage: bash scripts/run_vastai.sh --stage pilot|full [--smoke-only]"; }
+usage() { echo "Usage: bash scripts/run_vastai.sh --stage vietdoc|pilot|full [--smoke-only]"; }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
 if [[ $# -lt 2 || $# -gt 3 || $1 != --stage ]]; then usage >&2; exit 2; fi
 stage=$2
@@ -10,7 +10,10 @@ if [[ $# == 3 ]]; then
     if [[ $3 != --smoke-only ]]; then usage >&2; exit 2; fi
     smoke_only=true
 fi
+needs_hub=true
 case "$stage" in
+    # Self-contained: data comes from vietdoc_v1.tar, results stay on this machine.
+    vietdoc) config=configs/qwen_4b_d2l_vietdoc.yaml; subset=; needs_hub=false ;;
     pilot) config=configs/qwen_4b_d2l_vi_viquad_pilot.yaml; subset=viquad_only ;;
     full) config=configs/qwen_4b_d2l_vi.yaml; subset=full ;;
     *) usage >&2; exit 2 ;;
@@ -33,12 +36,18 @@ if ! $smoke_only && ! command -v tmux >/dev/null; then
         sudo apt-get install -y tmux
     fi
 fi
-for active in d2l-vi-pilot d2l-vi-full; do
+for active in d2l-vi-pilot d2l-vi-full d2l-vi-vietdoc; do
     if tmux -L "$active" has-session -t "=$active" 2>/dev/null; then
         echo "Training session already active: tmux -L $active attach -t $active"
         exit 0
     fi
 done
+
+if [[ $stage == vietdoc ]]; then
+    data=data/raw_datasets/self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_vietdoc_v1
+    [[ -f $data/SHA256SUMS ]] || { echo "Unpack vietdoc_v1.tar in $root first" >&2; exit 1; }
+    (cd "$data" && sha256sum --quiet -c SHA256SUMS)
+fi
 
 nvidia-smi
 mkdir -p "${HF_HOME:-$HOME}"
@@ -72,14 +81,15 @@ fi
 
 # Parse .env as data and pass secrets through the environment, never CLI arguments.
 set +x
-dotenv_exports=$(D2L_SMOKE_ONLY="$smoke_only" "$python" - <<'PY'
+dotenv_exports=$(D2L_SMOKE_ONLY="$smoke_only" D2L_NEEDS_HUB="$needs_hub" "$python" - <<'PY'
 from dotenv import dotenv_values
 import os
 import shlex
 
 values = dotenv_values(".env", interpolate=False) if os.path.isfile(".env") else {}
-required = {"HF_USERNAME", "HF_DATASET_REPO"}
-if os.environ["D2L_SMOKE_ONLY"] != "true":
+hub = os.environ["D2L_NEEDS_HUB"] == "true"
+required = {"HF_USERNAME", "HF_DATASET_REPO"} if hub else set()
+if hub and os.environ["D2L_SMOKE_ONLY"] != "true":
     required.update(("HF_TOKEN", "HF_MODEL_REPO", "TRACKIO_SPACE_ID"))
 for key in ("HF_TOKEN", "HF_USERNAME", "HF_DATASET_REPO", "HF_MODEL_REPO",
             "TRACKIO_SPACE_ID", "TRACKIO_PROJECT"):
@@ -95,13 +105,14 @@ PY
 )
 eval "$dotenv_exports"
 unset dotenv_exports
-if ! $smoke_only; then
+if $needs_hub && ! $smoke_only; then
     "$python" scripts/check_local_credentials.py --no-ssh
 fi
 
 checkpoint=qwen_4b_d2l/checkpoint-20000/pytorch_model.bin
 hf="$root/.venv/bin/hf"
 "$hf" download SakanaAI/doc-to-lora qwen_4b_d2l/args.yaml "$checkpoint" --local-dir "$root"
+if $needs_hub; then
 DATASET_SUBSET="$subset" "$python" - <<'PY'
 from hashlib import sha256
 from huggingface_hub import HfApi, hf_hub_download
@@ -131,6 +142,7 @@ for split in ("train", "validation"):
         Path(out.name).replace(local)
         marker.write_text(digest)
 PY
+fi
 
 run_id="$stage-$(date -u +%Y%m%dT%H%M%SZ)"
 logs="$root/train_outputs/vast"
@@ -139,8 +151,12 @@ nvidia-smi --query-gpu=timestamp,index,memory.used,memory.total --format=csv -l 
     > "$logs/$run_id-smoke-vram.csv" 9>&- &
 monitor=$!
 trap 'kill "$monitor" 2>/dev/null || true' EXIT
+smoke_eval=(--eval_strategy=no)
+if [[ $stage == vietdoc ]]; then
+    smoke_eval=(--eval_strategy=steps --eval_steps=20 --max_val_samples_per_ds=32)
+fi
 "$python" -u train.py --config="$config" \
-    --max_steps=20 --eval_strategy=no --save_strategy=no --push_to_hub=false \
+    --max_steps=20 "${smoke_eval[@]}" --save_strategy=no --push_to_hub=false \
     --report_to=none --logging_steps=1 --logging_nan_inf_filter=false \
     --logging_dir="runs/${run_id}-smoke" \
     2>&1 | tee "$logs/$run_id-smoke.log"

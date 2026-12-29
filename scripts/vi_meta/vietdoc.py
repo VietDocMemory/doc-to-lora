@@ -7,6 +7,7 @@ Every stage resumes from its cache.
     python -m scripts.vi_meta.vietdoc build              # CPU
     python -m scripts.vi_meta.vietdoc ask [--limit N]    # llama-server with Gemma 4
     python -m scripts.vi_meta.vietdoc answer [--limit N] # Linux/WSL with vLLM
+    python -m scripts.vi_meta.vietdoc package            # CPU: vietdoc_v1.tar for the training machine
 """
 import argparse
 from collections import Counter, defaultdict
@@ -277,7 +278,7 @@ def ask(run, limit):
     rows, dropped, start = [], Counter(), time.monotonic()
     with (out / "server.log").open("ab") as log:
         server = subprocess.Popen([str(SERVER), "-m", str(weights), "-ngl", "99", "-c", "12288", "-np", "3",
-                                   "-fa", "on", "--host", "127.0.0.1", "--port", str(PORT), "--no-webui",
+                                   "-fa", "on", "-ub", "256", "--cache-ram", "0", "--host", "127.0.0.1", "--port", str(PORT), "--no-webui",
                                    "--reasoning", "off"], stdout=log, stderr=log)
         try:
             wait_ready(server, url)
@@ -409,9 +410,44 @@ def answer(run, limit):
     print({k: v for k, v in report.items() if k != "checksums"}, output)
 
 
+def package(run):
+    """Split validation by language and pack what training needs, with checksums."""
+    import tarfile
+    import pyarrow.parquet as pq
+    from .prepare import parquet
+    output = RAW / "self_gen" / QWEN / f"vi_meta_{run.name}"
+    report, mapping = load(output / "report.json"), load(output / "ids.json")
+    if not report["complete"] or not report["approved_train"]:
+        raise SystemExit("Run the full answer stage first")
+    for rel, sha in report["checksums"].items():
+        if checksum(output / rel) != sha:
+            raise SystemExit(f"Changed file: {rel}")
+    lang = {q["id"]: q["lang"] for q in read_rows(run / "gemma/questions.jsonl")}
+    rows, schema = defaultdict(list), None
+    for rel, ids in mapping.items():
+        if rel.startswith("validation/"):
+            table = pq.read_table(output / rel)
+            schema = table.schema
+            for (i,), row in zip(ids, table.to_pylist(), strict=True):
+                rows[lang[i]].append(row)
+    names = [rel for rel in mapping if rel.startswith("train/")]
+    for code, part in sorted(rows.items()):
+        parquet(output / f"validation_{code}.parquet", part, schema)
+        names.append(f"validation_{code}.parquet")
+    atomic(output / "SHA256SUMS", [])
+    (output / "SHA256SUMS").write_text("".join(f"{checksum(output / n)}  {n}\n" for n in names),
+                                       encoding="utf8", newline="\n")
+    archive = run / f"{run.name}.tar"
+    with tarfile.open(archive, "w") as tar:
+        for n in [*names, "SHA256SUMS", "report.json"]:
+            tar.add(output / n, (output / n).as_posix())
+    print(archive, round(archive.stat().st_size / 2**20), "MiB", checksum(archive),
+          {k: len(v) for k, v in rows.items()})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("stage", choices=["build", "ask", "answer"])
+    parser.add_argument("stage", choices=["build", "ask", "answer", "package"])
     parser.add_argument("--run", default=RUN)
     parser.add_argument("--train", type=int, default=6000, help="Vietnamese train passages, at most")
     parser.add_argument("--train-en", type=int, default=500,
@@ -422,6 +458,8 @@ def main():
     run = run_dir(args.run)
     if args.stage == "build":
         build(run, dict(vi=args.train, en=args.train_en), args.validation)
+    elif args.stage == "package":
+        package(run)
     else:
         dict(ask=ask, answer=answer)[args.stage](run, args.limit)
 

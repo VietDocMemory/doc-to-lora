@@ -4,13 +4,17 @@ Uses the train splits (one QA per document), so the test splits stay unopened. C
 listed in ids.json must be kept out of any later warm-up training.
 
     PYTHONPATH=src python -m scripts.gate_week5 --n 200
+    PYTHONPATH=src python -m scripts.gate_week5 --n 60 --langs vi --checkpoint path/pytorch_model.bin --tag trained
 """
 import argparse
 from collections import defaultdict
 from hashlib import sha256
 import json
+from pathlib import Path
 import random
+import re
 from statistics import mean
+import unicodedata
 
 from .eval_tiered_baselines import (EMBEDDER, REFUSALS, RERANKER, ROOT, BaseOnly, metrics,
                                     resume_rows)
@@ -117,30 +121,52 @@ def interval(values, repeats=2000):
     return [means[int(.025 * repeats)], means[int(.975 * repeats)]]
 
 
+def recall(answer, prediction):
+    """Word-level ROUGE-L recall: upstream's metric for Qwen3-4B, whose answers are long."""
+    a, b = (re.findall(r"\w+", unicodedata.normalize("NFC", s).lower()) for s in (answer, prediction))
+    row = [0] * (len(b) + 1)
+    for x in a:
+        previous = 0
+        for j, y in enumerate(b, 1):
+            previous, row[j] = row[j], previous + 1 if x == y else max(row[j], row[j - 1])
+    return row[-1] / len(a) if a else 0.
+
+
 def report(rows):
     stats = defaultdict(dict)
-    for lang in SETS:
+    for lang in [x for x in SETS if any(r["lang"] == x for r in rows)]:
         for method in METHODS:
-            part = [r["methods"][method] for r in rows if r["lang"] == lang and not r["is_impossible"]]
+            asked = [r for r in rows if r["lang"] == lang and not r["is_impossible"]]
+            part = [r["methods"][method] for r in asked]
             f1 = [x["f1"] for x in part]
             stats[lang][method] = dict(n=len(part), f1=mean(f1), f1_ci95=interval(f1),
+                                       rouge_l_recall=mean(recall(r["answer"], x["prediction"])
+                                                           for r, x in zip(asked, part)),
                                        em=mean(x["em"] for x in part),
                                        false_refusal=mean(x["refused"] for x in part))
             if method == "RAG":
                 stats[lang][method]["answer_retrieved"] = mean(x["answer_retrieved"] for x in part)
-    vi, en = (stats[k]["Doc-to-LoRA"]["f1"] for k in ("vi", "en"))
+    decision = None
+    if len(stats) == 2:
+        vi, en = (stats[k]["Doc-to-LoRA"]["f1"] for k in ("vi", "en"))
+        decision = verdict(vi, en, stats["vi"]["RAG"]["f1"])
     return dict(split="train", metric="answerable token F1", quantization="NF4 base and encoder",
-                stats=stats, verdict=verdict(vi, en, stats["vi"]["RAG"]["f1"]))
+                stats=stats, verdict=decision)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--n", type=int, default=200, help="documents per language")
+    parser.add_argument("--langs", nargs="+", choices=list(SETS), default=list(SETS))
+    parser.add_argument("--checkpoint", type=Path, help="default: the original SakanaAI checkpoint")
+    parser.add_argument("--tag", default="", help="separate output directory, required with --checkpoint")
     args = parser.parse_args()
+    if bool(args.checkpoint) != bool(args.tag):
+        parser.error("--checkpoint and --tag go together")
     from ctx_to_lora.model_loading import get_tokenizer
     from .eval_tiered_baselines import BASE, QWEN_REV
     tk = get_tokenizer(BASE, tokenizer_kwargs={"revision": QWEN_REV})
-    output = ROOT / f"eval_results/gate_week5/n{args.n}"
+    output = ROOT / f"eval_results/gate_week5/n{args.n}{args.tag}"
     output.mkdir(parents=True, exist_ok=True)
     sets = {lang: sample(lang, args.n) for lang in SETS}
     save = lambda name, x: (output / name).write_text(
@@ -154,6 +180,8 @@ def main():
     texts = json.loads(cache.read_text(encoding="utf8"))["texts"]
     evaluator, done = None, []
     for k, (lang, rows) in enumerate(sets.items()):
+        if lang not in args.langs:
+            continue
         path = output / f"{lang}.jsonl"
         finished = resume_rows(path, SETS[lang])
         with path.open("a", encoding="utf8", newline="\n") as stream:
@@ -161,7 +189,7 @@ def main():
                 if i < len(finished):
                     continue
                 if evaluator is None:
-                    evaluator = BaseOnly()
+                    evaluator = BaseOnly(checkpoint=args.checkpoint)
                     # Same hypernetwork, one layer at a time: long chunks fit in 12 GB.
                     evaluator.d2l.enable_iterative_mode(True)
                 item = {x: row[x] for x in row if x != "context"}
@@ -179,7 +207,7 @@ def main():
                     print(lang, i + 1, {m: round(mean(r["methods"][m]["f1"] for r in finished), 4)
                                         for m in METHODS}, flush=True)
         done += finished
-    result = report(done)
+    result = dict(report(done), checkpoint=str(args.checkpoint or "SakanaAI qwen_4b_d2l/checkpoint-20000"))
     save("report.json", result)
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

@@ -10,6 +10,7 @@ Làm theo bài báo Doc-to-LoRA: model đích tự trả lời khi được đ�
 python -m scripts.vi_meta.vietdoc build    # CPU: cắt đoạn, loại trùng, chia train/validation
 python -m scripts.vi_meta.vietdoc ask      # Gemma 4 12B QAT Q4_0 qua llama-server: câu hỏi
 python -m scripts.vi_meta.vietdoc answer   # Linux/WSL + vLLM: Qwen3-4B, target top-16
+python -m scripts.vi_meta.vietdoc package  # CPU: vietdoc_v1.tar kèm SHA-256
 ```
 
 Cần đặt `PYTHONPATH=src`. Mỗi bước tự chạy tiếp từ cache. Kết quả ở `data/raw_datasets/vi_meta/vietdoc_v1/` và `data/raw_datasets/self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_vietdoc_v1/`, đều ngoài Git.
@@ -37,10 +38,37 @@ Mẫu được trợ lý AI đọc duyệt theo ủy quyền của tác giả, k
 
 60 văn bản VietDoc-Small (split train, khoảng 3.500 token), base và encoder NF4:
 
-| Cách làm | Token F1 |
-|---|---:|
-| D2L cả văn bản, chunk 512 | 2,2% |
-| D2L cả văn bản, một chunk | 11,7% |
-| D2L nén đoạn liên quan nhất | 17,9% |
-| D2L nén 3 đoạn liên quan nhất | 12,4% |
-| RAG, 3 đoạn | 34,6% |
+| Cách làm | Token F1 | ROUGE-L recall |
+|---|---:|---:|
+| D2L cả văn bản, chunk 512 | 2,2% | 8,2% |
+| D2L cả văn bản, một chunk | 11,7% | 26,9% |
+| D2L nén đoạn liên quan nhất | 17,9% | 46,3% |
+| D2L nén 3 đoạn liên quan nhất | 12,4% | 31,6% |
+| RAG, 3 đoạn | 34,6% | 83,9% |
+
+## Train trên Vast.ai
+
+Cấu hình: `configs/qwen_4b_d2l_vietdoc.yaml`, cho một GPU 80 GB. Máy cần Ubuntu, driver hỗ trợ CUDA 12.4 trở lên, ổ đĩa ít nhất 150 GB. Không cần token Hugging Face.
+
+```bash
+# Trên máy thuê
+git clone -b vn https://github.com/VietDocMemory/doc-to-lora.git && cd doc-to-lora
+
+# Trên máy cục bộ (PORT và HOST lấy từ nút SSH của Vast.ai)
+scp -P PORT data/raw_datasets/vi_meta/vietdoc_v1/vietdoc_v1.tar root@HOST:~/doc-to-lora/
+
+# Trên máy thuê
+tar xf vietdoc_v1.tar
+bash scripts/run_vastai.sh --stage vietdoc --smoke-only   # 20 bước + validation nhỏ
+bash scripts/run_vastai.sh --stage vietdoc                # chạy lại 20 bước rồi train chính trong tmux
+```
+
+- Log và VRAM ở `train_outputs/vast/`, checkpoint ở `train_outputs/runs/`. Script giữ checkpoint tốt nhất theo validation tiếng Việt và checkpoint cuối.
+- Nếu hết VRAM: giảm `max_packed_inp_len` và `max_qas_len` xuống 1024, rồi `max_packed_ctx_len` xuống 3072.
+- Chép `pytorch_model.bin` của checkpoint tốt nhất về trước khi xóa máy thuê.
+
+Đánh giá trên máy cục bộ, cùng 60 văn bản:
+
+```bash
+python -m scripts.gate_week5 --n 60 --langs vi --checkpoint path/pytorch_model.bin --tag _vietdoc
+```
