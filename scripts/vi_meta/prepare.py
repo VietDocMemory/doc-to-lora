@@ -62,7 +62,10 @@ def parquet(path, rows, schema=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     pq.write_table(pa.Table.from_pylist(rows, schema=schema), tmp)
-    if pq.read_table(tmp).to_pylist() != rows:
+    # Close the reader before renaming; Windows refuses to replace an open file.
+    with pq.ParquetFile(tmp) as reader:
+        same = reader.read().to_pylist() == rows
+    if not same:
         raise ValueError(f"Parquet readback mismatch: {path.name}")
     tmp.replace(path)
 

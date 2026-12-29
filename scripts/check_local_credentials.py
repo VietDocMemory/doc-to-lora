@@ -1,12 +1,10 @@
-"""Validate Hub Write and W&B credentials without printing secrets."""
+"""Validate Hub Write credentials without printing secrets."""
 
 import argparse
 import base64
-import json
 import os
 from pathlib import Path
 import sys
-from urllib.request import Request, urlopen
 
 if __package__:
     from .vi_pipeline import load_env, required_env
@@ -62,22 +60,6 @@ def hub_write_identity():
     return username
 
 
-def wandb_identity():
-    key = credential("WANDB_API_KEY")
-    encoded = base64.b64encode(f"api:{key}".encode()).decode("ascii")
-    request = Request(
-        "https://api.wandb.ai/graphql",
-        data=json.dumps({"query": "{ viewer { username } }"}).encode(),
-        headers={"Authorization": f"Basic {encoded}", "Content-Type": "application/json"},
-    )
-    with urlopen(request, timeout=20) as response:
-        result = json.load(response)
-    viewer = (result.get("data") or {}).get("viewer")
-    if result.get("errors") or not viewer or not viewer.get("username"):
-        raise CredentialError("W&B API did not return an authenticated viewer")
-    return viewer["username"]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-ssh", action="store_true", help="Skip the local SSH public-key check on a remote host.")
@@ -85,7 +67,6 @@ def main():
     load_env()
     checks = [
         ("Hugging Face Write", hub_write_identity),
-        ("W&B", wandb_identity),
     ]
     if not args.no_ssh:
         checks.insert(0, ("Vast.ai → Keys (public SSH key)", ssh_public_key))

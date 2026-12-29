@@ -407,7 +407,7 @@ class BaseOnly(Evaluator):
         self.d2l.reset()
         torch.cuda.empty_cache()
 
-    def predict(self, row):
+    def predict(self, row, chunk_len=512):
         torch = self.torch
         cuda = torch.cuda
         cuda.synchronize()
@@ -416,7 +416,7 @@ class BaseOnly(Evaluator):
         try:
             with torch.inference_mode():
                 ids = self.tokenize_ctx({"context": [row["context"]]}, self.tokenizer)["ctx_ids"][0]
-                chunks = self.split({"ctx_ids": ids}, BASE, None, 512, 0, 16, False, True)["ctx_ids"]
+                chunks = self.split({"ctx_ids": ids}, BASE, None, chunk_len, 0, 16, False, True)["ctx_ids"]
                 self.d2l.patch_lora_forward()
                 parts = []
                 for chunk in chunks:

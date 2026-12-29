@@ -80,11 +80,11 @@ import shlex
 values = dotenv_values(".env", interpolate=False) if os.path.isfile(".env") else {}
 required = {"HF_USERNAME", "HF_DATASET_REPO"}
 if os.environ["D2L_SMOKE_ONLY"] != "true":
-    required.update(("HF_TOKEN", "HF_MODEL_REPO", "WANDB_API_KEY"))
+    required.update(("HF_TOKEN", "HF_MODEL_REPO", "TRACKIO_SPACE_ID"))
 for key in ("HF_TOKEN", "HF_USERNAME", "HF_DATASET_REPO", "HF_MODEL_REPO",
-            "WANDB_API_KEY", "WANDB_PROJECT"):
+            "TRACKIO_SPACE_ID", "TRACKIO_PROJECT"):
     value = os.environ.get(key, values.get(key))
-    if not value and key == "WANDB_PROJECT":
+    if not value and key == "TRACKIO_PROJECT":
         value = "d2l-vietnamese"
     if not value:
         if key in required:
@@ -139,7 +139,7 @@ nvidia-smi --query-gpu=timestamp,index,memory.used,memory.total --format=csv -l 
     > "$logs/$run_id-smoke-vram.csv" 9>&- &
 monitor=$!
 trap 'kill "$monitor" 2>/dev/null || true' EXIT
-WANDB_MODE=disabled "$python" -u train.py --config="$config" \
+"$python" -u train.py --config="$config" \
     --max_steps=20 --eval_strategy=no --save_strategy=no --push_to_hub=false \
     --report_to=none --logging_steps=1 --logging_nan_inf_filter=false \
     --logging_dir="runs/${run_id}-smoke" \

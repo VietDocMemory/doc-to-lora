@@ -7,8 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import wandb
-from scripts.vi_meta.reporting import wandb_enabled
+from scripts.vi_meta.reporting import FiniteGuard, TrackioCallback, pop_trackio
 from datasets import disable_caching
 from dotenv import load_dotenv
 from peft import PeftModel
@@ -91,6 +90,9 @@ def main():
         ctx_encoder_args,
     ) = parser.parse()
 
+    # Transformers 4.51 has no Trackio integration and rejects the name.
+    training_args.report_to, use_trackio = pop_trackio(training_args.report_to)
+
     if training_args.push_to_hub and not training_args.hub_model_id:
         username = os.environ.get("HF_USERNAME")
         model_repo = os.environ.get("HF_MODEL_REPO")
@@ -135,9 +137,6 @@ def main():
     logger.debug(f"CMD: {' '.join(os.sys.argv)}")
     cli_args = extract_cli_args(os.sys.argv)
     save_yaml(cli_args, f"{output_dir}/cli_args.yaml")
-    if "config" in cli_args:
-        config_name = os.path.basename(cli_args["config"]).split(".yaml")[0]
-        os.environ["WANDB_TAGS"] = config_name
 
     run_name = os.path.basename(output_dir)
     training_args.run_name = run_name
@@ -386,18 +385,9 @@ def main():
     # Permit a graph break there for the Vietnamese strict-packing configs.
     base_model.compile(fullgraph=not ctx_args.strict_ctx_chunk_len, mode="max-autotune")
 
-    if wandb_enabled(LOCAL_RANK, training_args.report_to):
-        wandb.init(
-            project=os.getenv("WANDB_PROJECT"),
-            name=run_name,
-            group=run_name,
-            config=args,
-            tags=os.getenv("WANDB_TAGS").split(","),
-            notes=ctx_args.notes,
-            resume="allow",
-        )
-    else:
-        wandb.init(mode="disabled")
+    callbacks = [FiniteGuard()]
+    if use_trackio:
+        callbacks.append(TrackioCallback(run_name, args))
 
     train_model(
         model,
@@ -411,6 +401,7 @@ def main():
                 [compute_per_token_acc, compute_prefix_matching, compute_perplexity]
             ),
         ),
+        callbacks=callbacks,
     )
     logger.info(f"Training run finished and saved to {output_dir}")
 
@@ -419,10 +410,6 @@ if __name__ == "__main__":
     load_dotenv(Path(__file__).resolve().with_name(".env"), interpolate=False)
     os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "true"
     os.environ["TOKENIZERS_PARALLELISM"] = "true"
-    os.environ["WANDB_DIR"] = ".wandb/"
-    os.environ["WANDB_PROJECT"] = os.getenv("WANDB_PROJECT") or "ctx_to_lora"
-    os.environ["WANDB_WATCH"] = ""
-    os.environ["WANDB_CONSOLE"] = "off"
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
     os.environ["OMP_NUM_THREADS"] = "23"
     torch._dynamo.config.capture_scalar_outputs = True

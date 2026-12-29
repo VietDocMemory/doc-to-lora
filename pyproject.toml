@@ -19,7 +19,7 @@ dependencies = [
     "inflect",
     "pre-commit",
     "tensorboardX",
-    "wandb",
+    "trackio==0.9.0",
     "fasttext-wheel",
     "einops",
     "jaxtyping",
