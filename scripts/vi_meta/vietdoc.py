@@ -432,8 +432,11 @@ def package(run):
                 rows[lang[i]].append(row)
     names = [rel for rel in mapping if rel.startswith("train/")]
     for code, part in sorted(rows.items()):
-        parquet(output / f"validation_{code}.parquet", part, schema)
-        names.append(f"validation_{code}.parquet")
+        # The loader reads <dir>/<split>/*.parquet, so each language is its own directory.
+        rel = f"validation_{code}/validation/part-00000.parquet"
+        (output / rel).parent.mkdir(parents=True, exist_ok=True)
+        parquet(output / rel, part, schema)
+        names.append(rel)
     atomic(output / "SHA256SUMS", [])
     (output / "SHA256SUMS").write_text("".join(f"{checksum(output / n)}  {n}\n" for n in names),
                                        encoding="utf8", newline="\n")

@@ -15,10 +15,16 @@ python -m scripts.vi_meta.vietdoc package  # CPU: vietdoc_v1.tar kèm SHA-256
 
 Cần đặt `PYTHONPATH=src`. Mỗi bước tự chạy tiếp từ cache. Kết quả ở `data/raw_datasets/vi_meta/vietdoc_v1/` và `data/raw_datasets/self_gen/Qwen/Qwen3-4B-Instruct-2507/vi_meta_vietdoc_v1/`, đều ngoài Git.
 
+Kết quả thực tế (30/12/2026):
+
 | | Việt | Anh |
 |---|---:|---:|
-| Đoạn train | 4.503 | 500 |
-| Đoạn validation | 100 | 100 |
+| Câu hỏi sinh ra | 21.595 train, 482 validation | 2.413 train, 484 validation |
+| Câu trả lời được giữ (train) | 21.205 | 2.405 |
+| Câu trả lời được giữ (validation) | 470 | 484 |
+| Bị loại vì trả lời bị cắt | 390 | 8 |
+
+Tổng: 23.610 mẫu train và 954 mẫu validation. Đoạn văn validation: 100 mỗi ngôn ngữ.
 
 - Tiếng Anh chỉ chiếm khoảng 10% để model đỡ quên.
 - Loại văn bản có chung ít nhất 45 từ liên tiếp với validation/test của VietDoc, EnDoc, ViQuAD, hoặc với 200 văn bản mỗi ngôn ngữ dành cho `scripts/gate_week5.py`.
