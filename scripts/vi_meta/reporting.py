@@ -23,9 +23,10 @@ class FiniteGuard(TrainerCallback):
 class TrackioCallback(TrainerCallback):
     def __init__(self, name, config):
         self.name = name
-        # Paths, tokens and enum objects stay out of the dashboard.
+        # Paths, tokens and enum objects stay out of the dashboard. Trackio rejects "_" keys.
         self.config = {k: v for k, v in config.items()
-                       if isinstance(v, (int, float, str, bool)) and "token" not in k and "dir" not in k}
+                       if isinstance(v, (int, float, str, bool)) and "token" not in k and "dir" not in k
+                       and not k.startswith("_")}
         self.run = None
 
     def on_train_begin(self, args, state, control, **kwargs):

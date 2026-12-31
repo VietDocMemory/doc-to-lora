@@ -21,7 +21,7 @@ def test_trackio_is_private_and_receives_metrics(monkeypatch):
                            log=lambda m, step: calls.append((m, step)))
     monkeypatch.setitem(sys.modules, "trackio", fake)
     monkeypatch.delenv("TRACKIO_SPACE_ID", raising=False)
-    cb = TrackioCallback("run", dict(lr=1e-5, hub_token="secret", output_dir="C:/x"))
+    cb = TrackioCallback("run", dict(lr=1e-5, hub_token="secret", output_dir="C:/x", _n_gpu=1))
     cb.on_train_begin(None, STATE, None)
     cb.on_log(None, STATE, None, logs={"loss": 1., "note": "x"})
     cb.on_train_end(None, STATE, None)
