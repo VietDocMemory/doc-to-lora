@@ -32,6 +32,15 @@ def test_splits_never_share_a_document_and_skip_reserved_text(monkeypatch):
     assert sum(r["tokens"] >= web.LONG_TOKENS[0] for r in first) == 4
 
 
+def test_take_all_falls_back_to_short_passages_once_per_document(monkeypatch):
+    monkeypatch.setattr(web, "usable", lambda text, lang: True)
+    docs = [dict(doc(i), text=article(f"d{i}", 10)) for i in range(20)]
+    assert any(web.wants_long(d["key"]) for d in docs)
+    rows, _ = web.take_all(docs + docs[:3], count, set())
+    assert len(rows) == 20 and len({r["group"] for r in rows}) == 20
+    assert all(r["questions"] == 5 for r in rows)
+
+
 def test_cut_respects_token_limits_and_whole_lines():
     text = article("a", 200)
     for i in range(20):

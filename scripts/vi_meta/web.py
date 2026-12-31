@@ -8,6 +8,7 @@ article already taken drops it. Splits are therefore disjoint by document, as Sh
     python -m scripts.vi_meta.vietdoc ask --run vietdoc_v2
     python -m scripts.vi_meta.vietdoc answer --run vietdoc_v2
     python -m scripts.vi_meta.vietdoc package --run vietdoc_v2
+    python -m scripts.vi_meta.web --run vietdoc_v3 --rest-of vietdoc_v2   # every FineWeb-2 page left
 """
 import argparse
 from collections import Counter
@@ -128,6 +129,20 @@ def take(docs, quota, count, seen, *, long_share=LONG):
     return rows, dropped
 
 
+def take_all(docs, count, seen):
+    """Every usable document; one too short for a long passage gives a short one."""
+    rows, dropped = [], Counter()
+    for doc in docs:
+        found, reasons = [], Counter()
+        for long in (True, False) if wants_long(doc["key"]) else (False,):
+            found, reasons = take([doc], 1, count, seen, long_share=float(long))
+            if found or not reasons["length"]:
+                break
+        rows += found
+        dropped += reasons
+    return rows, dropped
+
+
 def wikipedia(per_shard):
     from huggingface_hub import hf_hub_download
     import pyarrow.parquet as pq
@@ -216,6 +231,7 @@ def main():
     parser.add_argument("--train-en", type=int, default=1200)
     parser.add_argument("--validation", type=int, default=150)
     parser.add_argument("--probe", type=int, default=2000, help="documents kept for ShiftProbe, never for D2L")
+    parser.add_argument("--rest-of", metavar="RUN", help="take all FineWeb-2 pages that RUN did not use")
     args = parser.parse_args()
     run = run_dir(args.run)
     if (run / "passages.jsonl").exists():
@@ -224,8 +240,24 @@ def main():
     tk = tokenizer_for(load(CONFIG))
     count = lambda s: len(tk.encode(s, add_special_tokens=False))
     seen, files = reserve(run_dir(RUN))
-    docs = dict(fineweb(40000), wikipedia=wikipedia(12000))
     splits, stats = {}, {}
+    if args.rest_of:
+        base, taken = run_dir(args.rest_of), set()
+        for name in ("passages.jsonl", "probe_pool.jsonl"):
+            files[f"{args.rest_of}/{name}"] = checksum(base / name)
+            for r in read_rows(base / name):
+                taken.add(r["url"])
+                seen |= windows(r["context"], CHECK) | {r["url"]}
+        docs = fineweb(10 ** 9)
+        for d in (d for part in docs.values() for d in part if d["key"] in taken):
+            seen |= windows(d["text"], CHECK)
+        splits["train"] = []
+        for source, part in docs.items():
+            rows, dropped = take_all((d for d in part if d["key"] not in taken), count, seen)
+            splits["train"] += rows
+            stats[f"train/{source}"] = dict(passages=len(rows), dropped=dropped)
+        return finish(run, splits, stats, files)
+    docs = dict(fineweb(40000), wikipedia=wikipedia(12000))
     streams = {k: iter(v) for k, v in docs.items()}
     for split, total in (("validation", args.validation), ("probe", args.probe), ("train", args.train)):
         splits[split] = []
@@ -237,6 +269,10 @@ def main():
     rows, dropped = take(iter(endoc()), args.train_en, count, seen, long_share=.4)
     splits["train"] += rows
     stats["train/endoc"] = dict(passages=len(rows), wanted=args.train_en, dropped=dropped)
+    finish(run, splits, stats, files)
+
+
+def finish(run, splits, stats, files):
     for split, rows in splits.items():
         rows.sort(key=lambda r: digest([42, r["id"]]))
         for r in rows:
@@ -246,11 +282,12 @@ def main():
                             long=sum(r["tokens"] >= LONG_TOKENS[0] for r in rows))
     groups = [{r["group"] for r in rows} for rows in splits.values()]
     assert sum(map(len, groups)) == len(set().union(*groups)) == sum(map(len, splits.values()))
-    atomic(run / "probe_pool.jsonl", splits["probe"])
-    atomic(run / "passages.jsonl", splits["validation"] + splits["train"])
-    save(run / "report.json", dict(files=files, stats=stats, sources=dict(wikipedia=WIKI, enterprise=ENTERPRISE),
-                                   passages=checksum(run / "passages.jsonl"),
-                                   probe_pool=checksum(run / "probe_pool.jsonl")))
+    report = dict(files=files, stats=stats, sources=dict(wikipedia=WIKI, enterprise=ENTERPRISE))
+    if "probe" in splits:
+        atomic(run / "probe_pool.jsonl", splits["probe"])
+        report["probe_pool"] = checksum(run / "probe_pool.jsonl")
+    atomic(run / "passages.jsonl", splits.get("validation", []) + splits["train"])
+    save(run / "report.json", dict(report, passages=checksum(run / "passages.jsonl")))
     print(json.dumps(stats, indent=2, ensure_ascii=False))
 
 

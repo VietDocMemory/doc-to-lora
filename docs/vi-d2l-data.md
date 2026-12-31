@@ -98,8 +98,11 @@ Lượt v1 học vẹt sau khoảng 1,6 epoch và nguồn VietDoc đã dùng h�
 - Câu hỏi: 5 câu cho đoạn ngắn, 6 câu cho đoạn dài, ít nhất hai câu về số liệu, ngày tháng hoặc tên riêng.
 - Nguồn web lọc tự động (FineWeb-2, ODC-By; Wikipedia, CC BY-SA 3.0). Vẫn còn một ít trang quảng cáo, chưa kiểm duyệt từng trang.
 
+`vietdoc_v3` lấy toàn bộ trang FineWeb-2 đạt bộ lọc mà v2 chưa dùng, chỉ trong shard `000_00000`: 28.822 đoạn, 14,7 triệu token, 4.026 đoạn từ 1.000 token. Cùng quy tắc loại trùng, kể cả với kho ShiftProbe. Chạy sau khi v2 xong câu hỏi và câu trả lời.
+
 ```bash
 python -m scripts.vi_meta.web --run vietdoc_v2
+python -m scripts.vi_meta.web --run vietdoc_v3 --rest-of vietdoc_v2
 GEMMA_SLOTS=6 python -m scripts.vi_meta.vietdoc ask --run vietdoc_v2
 ```
 
