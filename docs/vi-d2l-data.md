@@ -1,6 +1,6 @@
 # Dữ liệu D2L tiếng Việt (`vietdoc_v1`)
 
-Cập nhật 29/12/2026. Hướng hiện tại: train tiếp checkpoint `qwen_4b_d2l` của SakanaAI trên tiếng Việt.
+Cập nhật 31/12/2026. Hướng hiện tại: train tiếp checkpoint `qwen_4b_d2l` của SakanaAI trên tiếng Việt.
 
 ## Quy trình
 
@@ -52,9 +52,40 @@ Mẫu được trợ lý AI đọc duyệt theo ủy quyền của tác giả, k
 | D2L nén 3 đoạn liên quan nhất | 12,4% | 31,6% |
 | RAG, 3 đoạn | 34,6% | 83,9% |
 
+## Kết quả train (31/12/2026)
+
+366 bước (6 epoch) trên một A100-SXM4 80 GB, 1 giờ 40 phút, VRAM đỉnh ở bước thử 77,5 GB. Mã: `531f441`.
+
+| Bước | Loss validation Việt | Loss validation Anh |
+|---|---:|---:|
+| 50 | 0,539 | 0,467 |
+| **100** | **0,512** | 0,470 |
+| 150 | 0,518 | 0,487 |
+| 200 | 0,526 | 0,498 |
+| 250 | 0,534 | 0,513 |
+| 300 | 0,547 | 0,527 |
+| 350 | 0,555 | 0,537 |
+
+Loss train giảm đến khoảng 0,18, còn loss validation tiếng Việt tăng sau bước 100: model học vẹt. Lượt sau nên dừng ở khoảng 2 epoch hoặc thêm văn bản. Chọn **bước 100**.
+
+Cùng 60 văn bản và cùng đoạn truy hồi với mốc trước khi train. Mỗi ô là Token F1 / ROUGE-L recall:
+
+| Cách làm | Gốc | Bước 100 | Bước 300 | Chênh F1 bước 100 − gốc (CI 95%) |
+|---|---:|---:|---:|---:|
+| D2L cả văn bản, chunk 512 | 2,2% / 8,2% | 9,9% / 20,3% | 9,5% / 25,8% | +7,8 (5,1; 10,8) |
+| D2L cả văn bản, một chunk | 11,6% / 26,9% | 14,5% / 28,8% | 13,6% / 25,9% | +2,8 (−0,4; 7,2) |
+| D2L nén đoạn liên quan nhất | 17,9% / 46,3% | 25,1% / 51,4% | 22,8% / 54,5% | +7,2 (2,9; 12,2) |
+| D2L nén 3 đoạn liên quan nhất | 12,4% / 31,5% | 18,1% / 36,8% | 15,1% / 35,2% | +5,8 (2,3; 9,9) |
+| RAG, 3 đoạn (không dùng D2L) | 34,6% / 83,9% | 34,6% / 83,8% | 34,6% / 83,8% | 0 |
+
+- Chênh lệch giữa bước 100 và 300 chưa có ý nghĩa thống kê ở cách làm nào.
+- Mốc gốc chạy trên RTX 3060, hai checkpoint mới chạy trên A100. RAG gần như không đổi nên khác biệt phần cứng không đáng kể.
+- Đây là tập phát triển (split train của VietDoc-Small, đã loại khỏi dữ liệu train), không phải điểm benchmark.
+- Checkpoint: `namviet157/vietdoc-d2l-qwen3-4b` (riêng tư), bản cục bộ ở `train_outputs/vietdoc_v1/`. SHA-256 bước 100: `494d722a…f8f61a`.
+
 ## Train trên Vast.ai
 
-Cấu hình: `configs/qwen_4b_d2l_vietdoc.yaml`, cho một GPU 80 GB. Máy cần Ubuntu, driver hỗ trợ CUDA 12.4 trở lên, ổ đĩa ít nhất 150 GB. Không cần token Hugging Face.
+Cấu hình: `configs/qwen_4b_d2l_vietdoc.yaml`, cho một GPU 80 GB. Máy cần Ubuntu, driver hỗ trợ CUDA 12.4 trở lên, ổ đĩa ít nhất 80 GB (lượt 31/12 dùng khoảng 53 GB; đặt `D2L_MIN_DISK_GIB=30` khi chạy lại trên máy đã tải model). Không cần token Hugging Face.
 
 ```bash
 # Trên máy thuê
@@ -69,12 +100,12 @@ bash scripts/run_vastai.sh --stage vietdoc --smoke-only   # 20 bước + validat
 bash scripts/run_vastai.sh --stage vietdoc                # chạy lại 20 bước rồi train chính trong tmux
 ```
 
-- Log và VRAM ở `train_outputs/vast/`, checkpoint ở `train_outputs/runs/`. Script giữ checkpoint tốt nhất theo validation tiếng Việt và checkpoint cuối.
+- Log và VRAM ở `train_outputs/vast/`, checkpoint ở `train_outputs/runs/`. Trainer chỉ giữ 2 checkpoint mới nhất, nên phải tự giữ riêng trọng số của các mốc trước (ví dụ bằng hardlink) nếu muốn chọn theo validation.
 - Nếu hết VRAM: giảm `max_packed_inp_len` và `max_qas_len` xuống 1024, rồi `max_packed_ctx_len` xuống 3072.
 - Chép `pytorch_model.bin` của checkpoint tốt nhất về trước khi xóa máy thuê.
 
 Đánh giá trên máy cục bộ, cùng 60 văn bản:
 
 ```bash
-python -m scripts.gate_week5 --n 60 --langs vi --checkpoint path/pytorch_model.bin --tag _vietdoc
+python -m scripts.gate_week5 --n 60 --langs vi --checkpoint train_outputs/vietdoc_v1/checkpoint-100/pytorch_model.bin --tag _vietdoc100
 ```
