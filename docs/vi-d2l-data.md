@@ -83,6 +83,26 @@ Cùng 60 văn bản và cùng đoạn truy hồi với mốc trước khi train.
 - Đây là tập phát triển (split train của VietDoc-Small, đã loại khỏi dữ liệu train), không phải điểm benchmark.
 - Checkpoint: `namviet157/vietdoc-d2l-qwen3-4b` (riêng tư), bản cục bộ ở `train_outputs/vietdoc_v1/`. SHA-256 bước 100: `494d722a…f8f61a`.
 
+## Mở rộng dữ liệu (`vietdoc_v2`, đang sinh)
+
+Lượt v1 học vẹt sau khoảng 1,6 epoch và nguồn VietDoc đã dùng hết, nên v2 lấy văn bản mới bằng `scripts/vi_meta/web.py`.
+
+| Tập | Đoạn văn | Token | Từ 1.000 token trở lên |
+|---|---:|---:|---:|
+| Train: Wikipedia 6.400, trang cơ quan/tổ chức 3.200, báo và web 6.400, EnDoc 1.046 | 17.046 | 15,0 triệu | 6.791 |
+| Validation tiếng Việt | 150 | 132 nghìn | 59 |
+| Kho ShiftProbe (`probe_pool.jsonl`) | 2.000 | 1,7 triệu | 789 |
+
+- Mỗi bài chỉ góp một đoạn. Cả bài bị loại nếu có chung 25 từ liên tiếp với tập đánh giá, 18.699 trang Enterprise, đoạn văn v1 hoặc bài đã lấy. Vì vậy ba tập trên tách nhau theo tài liệu gốc.
+- **Không dùng kho ShiftProbe để train D2L.** Probe cần adapter của tài liệu mà hypernetwork chưa thấy.
+- Câu hỏi: 5 câu cho đoạn ngắn, 6 câu cho đoạn dài, ít nhất hai câu về số liệu, ngày tháng hoặc tên riêng.
+- Nguồn web lọc tự động (FineWeb-2, ODC-By; Wikipedia, CC BY-SA 3.0). Vẫn còn một ít trang quảng cáo, chưa kiểm duyệt từng trang.
+
+```bash
+python -m scripts.vi_meta.web --run vietdoc_v2
+GEMMA_SLOTS=6 python -m scripts.vi_meta.vietdoc ask --run vietdoc_v2
+```
+
 ## Train trên Vast.ai
 
 Cấu hình: `configs/qwen_4b_d2l_vietdoc.yaml`, cho một GPU 80 GB. Máy cần Ubuntu, driver hỗ trợ CUDA 12.4 trở lên, ổ đĩa ít nhất 80 GB (lượt 31/12 dùng khoảng 53 GB; đặt `D2L_MIN_DISK_GIB=30` khi chạy lại trên máy đã tải model). Không cần token Hugging Face.
