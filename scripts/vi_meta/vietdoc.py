@@ -37,7 +37,8 @@ GEMMA = dict(repo="google/gemma-4-12B-it-qat-q4_0-gguf",
              revision="29d097773436b69ff9feafd636ab4cf873786537",
              file="gemma-4-12b-it-qat-q4_0.gguf",
              sha256="93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b")
-SERVER = Path.home() / "Documents/Qwen3-VL-8B-Instruct/tools/llama.cpp/llama-server.exe"
+SERVER = Path(os.environ.get("LLAMA_SERVER")
+              or Path.home() / "Documents/Qwen3-VL-8B-Instruct/tools/llama.cpp/llama-server.exe")
 PORT = 18764
 
 PROMPT = {
@@ -272,8 +273,8 @@ def wait_ready(server, url, seconds=180):
 
 
 def ask(run, limit):
-    weights = (Path.home() / ".cache/huggingface/hub" / ("models--" + GEMMA["repo"].replace("/", "--"))
-               / "snapshots" / GEMMA["revision"] / GEMMA["file"])
+    from huggingface_hub import hf_hub_download
+    weights = hf_hub_download(GEMMA["repo"], GEMMA["file"], revision=GEMMA["revision"], local_files_only=True)
     if checksum(weights) != GEMMA["sha256"]:
         raise SystemExit("Unexpected Gemma weights")
     passages = list(read_rows(run / "passages.jsonl"))[:limit]
@@ -390,11 +391,12 @@ def answer(run, limit):
         contexts[p["id"]] = p["context"]
         longest = max(longest, p["tokens"])
     length = max(2560, longest + 700)  # question, templates and 256 answer tokens
+    seqs = int(os.environ.get("VLLM_SEQS", "8"))
     path = run / "gemma/questions.jsonl"
     questions = list(read_rows(path))[:limit]
     model = LLM(model=QWEN, revision=config["models"][QWEN], tokenizer_revision=config["models"][QWEN],
-                generation_config="vllm", seed=42, enforce_eager=True, max_model_len=length, max_num_seqs=8,
-                max_num_batched_tokens=length, enable_prefix_caching=True, swap_space=0,
+                generation_config="vllm", seed=42, enforce_eager=True, max_model_len=length, max_num_seqs=seqs,
+                max_num_batched_tokens=length * max(1, seqs // 8), enable_prefix_caching=True, swap_space=0,
                 gpu_memory_utilization=float(os.environ.get("VLLM_GPU_FRACTION", ".84")))
     params = SamplingParams(temperature=0, logprobs=16, max_tokens=256, seed=42)
     sig = digest([config["models"][QWEN], SHORT, chat(tk, teacher_prompt("{c}", "{q}")), 256])
