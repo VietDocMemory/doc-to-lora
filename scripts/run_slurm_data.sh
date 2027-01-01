@@ -83,11 +83,15 @@ if [[ $stage == setup ]]; then
     if [[ ! -f $tools/.ready ]]; then
         rm -rf "$tools"; mkdir -p "$tools"
         for name in "llama-$build-bin-ubuntu-cuda-12.8-x64" "cudart-llama-$build-bin-ubuntu-cuda-12.8-x64"; do
-            curl -fL --no-progress-meter --retry 8 --retry-all-errors -o "$tools/$name.tar.gz" \
-                "https://github.com/ggml-org/llama.cpp/releases/download/$build/$name.tar.gz"
-            tar -xzf "$tools/$name.tar.gz" -C "$tools"
-            rm "$tools/$name.tar.gz"
+            # GitHub is very slow from the cluster, so prefer archives copied to cache/llama.
+            archive=$root/cache/llama/$name.tar.gz
+            [[ -f $archive ]] || { mkdir -p "$root/cache/llama"
+                curl -fL --no-progress-meter --retry 8 --retry-all-errors -o "$archive.part" \
+                    "https://github.com/ggml-org/llama.cpp/releases/download/$build/$name.tar.gz"
+                mv "$archive.part" "$archive"; }
+            tar -xzf "$archive" -C "$tools"
         done
+        bash scripts/llama_private_glibc.sh "$tools" "$root/cache/llama/glibc.tgz" "$root/tools/glibc-noble"
         touch "$tools/.ready"
     fi
     "$python" - <<'PY'
