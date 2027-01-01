@@ -259,7 +259,7 @@ def question_request(p):
     return prompt, dict(SCHEMA, minItems=n, maxItems=n), [digest(prompt)]
 
 
-def wait_ready(server, url, seconds=180):
+def wait_ready(server, url, seconds=1800):  # network disks read the weights slowly
     deadline = time.monotonic() + seconds
     while True:
         if server.poll() is not None or time.monotonic() > deadline:
