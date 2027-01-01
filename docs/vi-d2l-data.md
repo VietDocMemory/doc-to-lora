@@ -106,6 +106,17 @@ python -m scripts.vi_meta.web --run vietdoc_v3 --rest-of vietdoc_v2
 GEMMA_SLOTS=6 python -m scripts.vi_meta.vietdoc ask --run vietdoc_v2
 ```
 
+## Sinh dữ liệu trên máy Khoa (Slurm)
+
+`scripts/run_slurm_data.sh` chạy câu hỏi và câu trả lời trên một A100 40 GB của `gpu03`. Chép `inputs.tar` (từ dataset `vietdoc-d2l-vi-v2`) vào `vietdoc/data`, rồi gửi job từ login node, trong `vietdoc/src`:
+
+```bash
+bash scripts/run_slurm_data.sh pilot vietdoc_v2   # cài đặt, 100 đoạn mới, 1.024 câu trả lời
+bash scripts/run_slurm_data.sh full vietdoc_v2    # chạy hết; gửi lại lệnh này nếu job hết giờ
+```
+
+- Cuối log `vietdoc_pilot-*.out` có thời gian ước tính và 20 mẫu để đọc duyệt. Chỉ chạy `full` sau khi duyệt.
+- Không chạy model trên login node và không đăng nhập Hugging Face ở đó, vì đây là tài khoản dùng chung.
 ## Train trên Vast.ai
 
 Cấu hình: `configs/qwen_4b_d2l_vietdoc.yaml`, cho một GPU 80 GB. Máy cần Ubuntu, driver hỗ trợ CUDA 12.4 trở lên, ổ đĩa ít nhất 80 GB (lượt 31/12 dùng khoảng 53 GB; đặt `D2L_MIN_DISK_GIB=30` khi chạy lại trên máy đã tải model). Không cần token Hugging Face.
