@@ -53,6 +53,8 @@ fi
 cd "$src"
 # Keep every download inside the project.
 export UV_CACHE_DIR=$root/cache/uv UV_PYTHON_INSTALL_DIR=$root/cache/python
+# A pyproject.toml above vietdoc/ overrides the transformers and tokenizers versions.
+export UV_NO_CONFIG=1
 export HF_HOME=$root/cache/hf HF_HUB_CACHE=$root/cache/hf/hub HF_DATASETS_CACHE=$root/cache/hf/datasets
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 VLLM_CACHE_ROOT=$root/cache/vllm VLLM_NO_USAGE_STATS=1
 export PYTHONPATH=src PYTHONNOUSERSITE=1 PYTHONIOENCODING=utf8 PATH=$root/bin:$PATH
