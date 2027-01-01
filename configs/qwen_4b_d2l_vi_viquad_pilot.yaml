@@ -50,7 +50,7 @@ remove_unused_columns: false
 eval_strategy: steps
 eval_steps: 1000
 logging_steps: 10
-report_to: [wandb]
+report_to: [trackio]
 save_strategy: steps
 save_steps: 1000
 save_total_limit: 2

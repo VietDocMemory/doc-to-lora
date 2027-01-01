@@ -77,17 +77,21 @@ def lora_forward_packed(
     base_out = torch.nn.Linear.forward(self, x, *args, **kwargs)
     x = x.to(A.dtype)
     delta_x = F.dropout(x, p=lora_dropout_p, training=self.training)
-    repeated_A = A.repeat_interleave(n_qs, dim=0, output_size=tot_q)
-    repeated_A = repeated_A.repeat_interleave(seq_lens, dim=0, output_size=tot_len)
-
-    repeated_B = B.repeat_interleave(n_qs, dim=0, output_size=tot_q)
-    repeated_B = repeated_B.repeat_interleave(seq_lens, dim=0, output_size=tot_len)
-
-    delta_x = einsum(
-        repeated_A, delta_x, "tot_len r d_in, bs tot_len d_in -> bs tot_len r"
-    )
-    delta_x = einsum(
-        repeated_B, delta_x, "tot_len r d_out, bs tot_len r -> bs tot_len d_out"
+    # All tokens of one context are contiguous and share its A and B. Repeating them per
+    # token costs tot_len * r * d per layer, and r grows with the number of merged chunks.
+    q_lens = seq_lens.tolist()
+    ctx_lens, start = [], 0
+    for n_q in n_qs.tolist():
+        ctx_lens.append(sum(q_lens[start : start + n_q]))
+        start += n_q
+    delta_x = torch.cat(
+        [
+            (segment @ a.transpose(0, 1)) @ b
+            for segment, a, b in zip(
+                delta_x.split(ctx_lens, dim=1), A.unbind(0), B.unbind(0), strict=True
+            )
+        ],
+        dim=1,
     )
     delta_x = delta_x * scaling
 

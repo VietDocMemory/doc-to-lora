@@ -17,8 +17,8 @@ uv run data/build_squad_compact.py
 # optional: needed for gated models
 # uv run huggingface-cli login
 
-# optional: needed for logging with wandb
-# wandb login
+# optional: open the local Trackio dashboard
+# uv run trackio show
 
 # optional: dev
 # uv run pre-commit install

@@ -363,7 +363,7 @@ def resume_rows(path, name):
 class BaseOnly(Evaluator):
     """One query and one encoder chunk at a time, without the retrieval stack."""
 
-    def __init__(self, *, bf16=False, lora_scaling_mode="none"):
+    def __init__(self, *, bf16=False, lora_scaling_mode="none", checkpoint=None):
         import torch
         from ctx_to_lora.model_loading import get_model, get_tokenizer
         from ctx_to_lora.modeling.hypernet import ModulatedPretrainedModel
@@ -377,12 +377,14 @@ class BaseOnly(Evaluator):
         if budget < 8192 * 2**20:
             raise RuntimeError("Insufficient free dedicated GPU memory")
         torch.cuda.set_per_process_memory_fraction(budget / total)
-        checkpoint = ROOT / "trained_d2l" / SAKANA_FILE
+        original = checkpoint is None
+        checkpoint = checkpoint or ROOT / "trained_d2l" / SAKANA_FILE
         digest = sha256()
         with checkpoint.open("rb") as stream:
             for block in iter(lambda: stream.read(2**20), b""):
                 digest.update(block)
-        if digest.hexdigest() != SAKANA_SHA:
+        self.checkpoint_sha = digest.hexdigest()
+        if original and self.checkpoint_sha != SAKANA_SHA:
             raise ValueError("Expected the original SakanaAI Qwen checkpoint")
         state = torch.load(checkpoint, map_location="cpu", mmap=True, weights_only=False)
         ctx = state.pop("ctx_encoder_args")
@@ -407,7 +409,7 @@ class BaseOnly(Evaluator):
         self.d2l.reset()
         torch.cuda.empty_cache()
 
-    def predict(self, row):
+    def predict(self, row, chunk_len=512):
         torch = self.torch
         cuda = torch.cuda
         cuda.synchronize()
@@ -416,7 +418,7 @@ class BaseOnly(Evaluator):
         try:
             with torch.inference_mode():
                 ids = self.tokenize_ctx({"context": [row["context"]]}, self.tokenizer)["ctx_ids"][0]
-                chunks = self.split({"ctx_ids": ids}, BASE, None, 512, 0, 16, False, True)["ctx_ids"]
+                chunks = self.split({"ctx_ids": ids}, BASE, None, chunk_len, 0, 16, False, True)["ctx_ids"]
                 self.d2l.patch_lora_forward()
                 parts = []
                 for chunk in chunks:

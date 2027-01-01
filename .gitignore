@@ -20,6 +20,7 @@ __pycache__/
 .vscode/
 .ipynb_checkpoints/
 wandb/
+.trackio/
 *.bak
 *outputs/
 plots/
@@ -43,3 +44,7 @@ eval_results/
 /raw_data/
 /.vast-launch.lock
 .venv-meta/
+.venv-vllm/
+.tools/
+.vietdoc-data.lock
+.vietdoc-inputs

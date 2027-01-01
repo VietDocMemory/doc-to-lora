@@ -4,7 +4,7 @@ import time
 from argparse import Namespace
 from glob import glob
 
-import wandb
+import trackio
 import yaml
 
 from ctx_to_lora.eval_utils import run_eval
@@ -56,7 +56,6 @@ if __name__ == "__main__":
     os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "true"
     os.environ["FLASH_ATTENTION_DETERMINISTIC"] = "1"
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
-    os.environ["WANDB_PROJECT"] = "ctx_to_lora"
 
     watcher = Watcher([CP_PATTERN])
     watcher.load_state()
@@ -75,14 +74,14 @@ if __name__ == "__main__":
             print(f"Evaluating {file}")
             args = Namespace(**yaml.unsafe_load(open(f"{run_dir}/args.yaml")))
             curstep = int(file.split("checkpoint-")[1].split("/")[0])
-            wandb_kwargs = {
-                "project": os.getenv("WANDB_PROJECT"),
-                "group": run_name,
-                "name": f"{run_name}-eval",
-                "id": f"{run_name}-eval",
-                "resume": "allow",
-            }
-            wandb.init(**wandb_kwargs)
+            trackio.init(
+                project=os.getenv("TRACKIO_PROJECT") or "d2l-vietnamese",
+                space_id=os.getenv("TRACKIO_SPACE_ID") or None,
+                private=True,
+                group=run_name,
+                name=f"{run_name}-eval",
+                resume="allow",
+            )
 
             # TODO: have to change this for bigger models
             eval_batch_size = 8
@@ -113,8 +112,8 @@ if __name__ == "__main__":
                 file = ""
             metrics.update(gen_metrics)
             for k in metrics:
-                wandb.log(metrics[k], step=curstep)
-            wandb.finish()
+                trackio.log(metrics[k], step=curstep)
+            trackio.finish()
             print(f"Logged metrics: {metrics}")
             print("=" * 80)
             clear_gpu()

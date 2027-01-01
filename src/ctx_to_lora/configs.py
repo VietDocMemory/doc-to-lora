@@ -412,7 +412,7 @@ class CtxTrainingArguments:
     )
     notes: str | None = field(
         default=None,
-        metadata={"help": "Wandb notes for the experiment."},
+        metadata={"help": "Notes for the experiment."},
     )
     use_kl_loss: bool = field(
         default=False,

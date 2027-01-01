@@ -15,13 +15,13 @@ def test_config():
     assert cfg["max_packed_ctx_len"] == cfg["max_packed_inp_len"] == 6144
 
 
-def test_smoke_runs_validation_without_wandb():
+def test_smoke_runs_validation_without_tracking():
     from scripts.vi_meta.preflight import schedule
-    from scripts.vi_meta.reporting import wandb_enabled
+    from scripts.vi_meta.reporting import pop_trackio
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf8"))
     assert schedule(cfg,1)["eval_steps"] == 1
-    assert not wandb_enabled(0,cfg["report_to"])
-    assert wandb_enabled(0, ["wandb"]) and not wandb_enabled(1, ["wandb"])
+    assert pop_trackio(cfg["report_to"]) == ([], False)
+    assert pop_trackio(["trackio", "tensorboard"]) == (["tensorboard"], True)
 
 
 def test_preflight_blocks_invalid_run(tmp_path):
